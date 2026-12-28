@@ -265,7 +265,7 @@ export function AdminSettingsModal({
       return;
     }
     const selectedTitle =
-      MUSIC_TRACKS.find((t) => t.id === draftMusic.trackId)?.title || 'Fall From The Sky';
+      MUSIC_TRACKS.find((t) => t.id === draftMusic.trackId)?.title || 'Backsound Perayaan Kosmik';
     showNotice(
       draftMusic.enabled
         ? `Lagu "${selectedTitle}" diaktifkan & disinkronkan ke seluruh pengunjung.`

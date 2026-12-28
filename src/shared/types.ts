@@ -18,7 +18,7 @@ export interface SiteContentConfig {
   footerMessage: string;
 }
 
-export type MusicTrackId = 'fall_from_the_sky';
+export type MusicTrackId = 'cosmic_anthem';
 
 export interface MusicConfig {
   enabled: boolean;

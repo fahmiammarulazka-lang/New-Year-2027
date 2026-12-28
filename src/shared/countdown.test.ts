@@ -179,9 +179,9 @@ test('validateMusicConfig validates enabled flag and keeps trackId safe', () => 
   assert.equal(validateMusicConfig(null).ok, false);
   assert.equal(validateMusicConfig({ enabled: 'yes' }).ok, false);
 
-  const disabled = validateMusicConfig({ enabled: false, trackId: 'fall_from_the_sky' });
+  const disabled = validateMusicConfig({ enabled: false, trackId: 'cosmic_anthem' });
   assert.equal(disabled.ok, true);
-  assert.deepEqual(disabled.config, { enabled: false, trackId: 'fall_from_the_sky' });
+  assert.deepEqual(disabled.config, { enabled: false, trackId: 'cosmic_anthem' });
 
   const fallbackTrack = validateMusicConfig({ enabled: true, trackId: 'unknown_track' });
   assert.equal(fallbackTrack.ok, true);

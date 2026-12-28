@@ -28,7 +28,7 @@ class AudioEngine {
   private mode: MusicMode = 'ambient';
   private musicConfig: MusicConfig = {
     enabled: true,
-    trackId: 'fall_from_the_sky',
+    trackId: 'cosmic_anthem',
   };
 
   private ensureContext(): AudioContext | null {
@@ -205,13 +205,13 @@ class AudioEngine {
 
     const tick = () => {
       if (!this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
-      if (this.previewTrackId === 'fall_from_the_sky') {
-        this.playFallFromTheSkyStep(this.ctx, this.musicGain, this.previewStep, 'ambient');
+      if (this.previewTrackId === 'cosmic_anthem') {
+        this.playCosmicBacksoundStep(this.ctx, this.musicGain, this.previewStep, 'ambient');
       }
       this.previewStep += 1;
     };
     tick();
-    this.previewTimer = window.setInterval(tick, 470);
+    this.previewTimer = window.setInterval(tick, 272); // ~110 BPM eighth-note drive
     return true;
   }
 
@@ -236,7 +236,7 @@ class AudioEngine {
     if (!this.enabled || !this.musicConfig.enabled) return;
 
     this.playMusicBeat();
-    const intervalMs = this.mode === 'celebration' ? 420 : 470;
+    const intervalMs = this.mode === 'celebration' ? 250 : 272; // 120 BPM celebration / 110 BPM epic countdown
     this.musicTimer = window.setInterval(() => {
       if (this.enabled && this.musicConfig.enabled) {
         this.playMusicBeat();
@@ -249,177 +249,188 @@ class AudioEngine {
     const out = this.musicGain;
     if (!ctx || !out || ctx.state !== 'running' || !this.musicConfig.enabled) return;
 
-    if (this.musicConfig.trackId === 'fall_from_the_sky') {
-      this.playFallFromTheSkyStep(ctx, out, this.stepIndex, this.mode);
+    if (this.musicConfig.trackId === 'cosmic_anthem') {
+      this.playCosmicBacksoundStep(ctx, out, this.stepIndex, this.mode);
     }
     this.stepIndex += 1;
   }
 
   /**
-   * "Fall From The Sky" — original Web Audio celestial composition in F# minor / A major.
-   * Features warm sweeping sky pads, descending starlight arpeggio cascades with echo trail,
-   * deep steady sub-bass foundation, and a soaring lead melody.
+   * "Backsound Perayaan Kosmik" — epic cinematic Web Audio anthem in D minor -> F -> Bb -> C.
+   * Built with wide detuned analog pads, deep sub-bass warmth, driving muted eighth-note
+   * ostinato pulse, atmospheric shimmer swells, and euphoric festival energy during celebration.
    */
-  private playFallFromTheSkyStep(
+  private playCosmicBacksoundStep(
     ctx: AudioContext,
     out: GainNode,
     rawStep: number,
     mode: MusicMode
   ): void {
     const now = ctx.currentTime;
-    const step = rawStep % 32; // 4 bars x 8 eighth-note steps
+    const step = rawStep % 32; // 4 bars x 8 eighth-notes
     const bar = Math.floor(step / 8); // 0..3
-    const beatInBar = step % 8; // 0..7
+    const beat = step % 8; // 0..7
     const isCeleb = mode === 'celebration';
-    const durScale = isCeleb ? 0.88 : 1.0;
+    const barDur = isCeleb ? 2.0 : 2.18;
 
-    // Emotional sky-fall chord progression: F#m7 -> Dmaj7 -> Aadd9 -> E6
-    const bassRoots = [92.5, 73.42, 110.0, 82.41];
+    // Epic trailer/anthem progression: Dm9 -> Fmaj7 -> Bbadd9 -> Csus4/C
+    const bassRoots = [73.42, 87.31, 58.27, 65.41]; // D2, F2, Bb1, C2
     const padChords: number[][] = [
-      [185.0, 220.0, 277.18, 329.63], // F#m7
-      [146.83, 220.0, 277.18, 369.99], // Dmaj7
-      [220.0, 277.18, 329.63, 493.88], // Aadd9
-      [164.81, 246.94, 329.63, 415.3], // E
+      [146.83, 220.0, 261.63, 329.63], // Dm7(9)
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [116.54, 174.61, 220.0, 293.66], // Bbmaj7
+      [130.81, 196.0, 261.63, 329.63], // Cadd
     ];
 
-    // Cascading descending ("falling from the sky") crystalline arpeggios per bar
-    const fallingArps: number[][] = [
-      [880.0, 739.99, 659.25, 554.37, 440.0, 369.99, 440.0, 554.37],
-      [739.99, 659.25, 554.37, 440.0, 369.99, 293.66, 369.99, 554.37],
-      [987.77, 880.0, 659.25, 554.37, 493.88, 440.0, 329.63, 440.0],
-      [830.61, 659.25, 554.37, 493.88, 415.3, 329.63, 415.3, 659.25],
+    // Driving warm synth ostinato bass/mid pulse (classic cinematic build)
+    const ostinatoPattern: number[][] = [
+      [146.83, 220.0, 146.83, 261.63, 146.83, 220.0, 293.66, 220.0],
+      [174.61, 220.0, 174.61, 261.63, 174.61, 220.0, 329.63, 261.63],
+      [116.54, 174.61, 116.54, 220.0, 116.54, 174.61, 293.66, 220.0],
+      [130.81, 196.0, 130.81, 261.63, 130.81, 196.0, 329.63, 261.63],
     ];
 
-    // Soaring emotional top melody (null = breathe/hold)
-    const leadMelody: Array<number | null> = [
-      739.99, null, 659.25, null, 554.37, 659.25, 440.0, null,
-      554.37, null, 739.99, null, 880.0, 739.99, 659.25, null,
-      659.25, null, 880.0, null, 987.77, 880.0, 659.25, null,
-      739.99, null, 659.25, 554.37, 493.88, null, 415.3, null,
-    ];
+    // High atmospheric shimmer notes on wide offbeats
+    const shimmerNotes = [587.33, 659.25, 698.46, 523.25];
 
-    // 1. Lush warm pad & deep sub-bass at bar downbeat
-    if (beatInBar === 0) {
-      const pad = padChords[bar];
-      pad.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
+    // 1. Lush wide cosmic pad + deep sub-bass on bar downbeat
+    if (beat === 0) {
+      padChords[bar].forEach((freq, idx) => {
+        const oscA = ctx.createOscillator();
+        const oscB = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
-        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.detune.setValueAtTime(idx === 1 ? -5 : idx === 2 ? 5 : 0, now);
+
+        oscA.type = idx === 0 ? 'sawtooth' : 'triangle';
+        oscB.type = 'sawtooth';
+        oscA.frequency.setValueAtTime(freq, now);
+        oscB.frequency.setValueAtTime(freq, now);
+        oscA.detune.setValueAtTime(idx % 2 === 0 ? -7 : 7, now);
+        oscB.detune.setValueAtTime(idx % 2 === 0 ? 6 : -6, now);
+
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(isCeleb ? 1400 : 720, now);
-        filter.frequency.linearRampToValueAtTime(isCeleb ? 2100 : 1080, now + 1.8 * durScale);
+        filter.Q.value = 1.6;
+        filter.frequency.setValueAtTime(isCeleb ? 780 : 340, now);
+        filter.frequency.exponentialRampToValueAtTime(isCeleb ? 2450 : 1280, now + barDur * 0.65);
+        filter.frequency.exponentialRampToValueAtTime(isCeleb ? 1400 : 480, now + barDur * 1.15);
 
+        const peak = (isCeleb ? 0.044 : 0.032) / (idx === 0 ? 1 : 1.18);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(isCeleb ? 0.05 : 0.036, now + 0.45);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.9 * durScale);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.35);
+        gain.gain.exponentialRampToValueAtTime(peak * 0.85, now + barDur * 0.78);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + barDur * 1.25);
 
-        osc.connect(filter);
+        oscA.connect(filter);
+        oscB.connect(filter);
         filter.connect(gain);
         gain.connect(out);
-        osc.start(now);
-        osc.stop(now + 4.1 * durScale);
+        if (this.musicDelay && isCeleb) {
+          gain.connect(this.musicDelay);
+        }
+
+        oscA.start(now);
+        oscB.start(now);
+        oscA.stop(now + barDur * 1.3);
+        oscB.stop(now + barDur * 1.3);
       });
 
-      // Warm sustained sub bass
-      const bass = ctx.createOscillator();
-      const bGain = ctx.createGain();
-      bass.type = 'sine';
-      bass.frequency.setValueAtTime(bassRoots[bar], now);
-      bGain.gain.setValueAtTime(0.0001, now);
-      bGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.14 : 0.095, now + 0.18);
-      bGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.7 * durScale);
-      bass.connect(bGain);
-      bGain.connect(out);
-      bass.start(now);
-      bass.stop(now + 3.9 * durScale);
+      // Rich deep sub-bass foundation
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(bassRoots[bar], now);
+      subGain.gain.setValueAtTime(0.0001, now);
+      subGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.22 : 0.16, now + 0.14);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + barDur * 1.05);
+      sub.connect(subGain);
+      subGain.connect(out);
+      sub.start(now);
+      sub.stop(now + barDur * 1.1);
     }
 
-    // 2. Gentle heartbeat / celebration kick pulse
-    if (isCeleb && (beatInBar === 0 || beatInBar === 4)) {
+    // 2. Driving muted cinematic synth ostinato (steady momentum)
+    const pulseFreq = ostinatoPattern[bar][beat];
+    const osc = ctx.createOscillator();
+    const pFilter = ctx.createBiquadFilter();
+    const pGain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pulseFreq, now);
+
+    pFilter.type = 'lowpass';
+    pFilter.Q.value = 2.4;
+    const accent = beat === 0 || beat === 3 || beat === 6;
+    pFilter.frequency.setValueAtTime(
+      isCeleb ? (accent ? 2300 : 1200) : accent ? 1150 : 620,
+      now
+    );
+    pFilter.frequency.exponentialRampToValueAtTime(220, now + 0.2);
+
+    pGain.gain.setValueAtTime(0.0001, now);
+    pGain.gain.exponentialRampToValueAtTime(
+      isCeleb ? (accent ? 0.068 : 0.04) : accent ? 0.048 : 0.026,
+      now + 0.012
+    );
+    pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+    osc.connect(pFilter);
+    pFilter.connect(pGain);
+    pGain.connect(out);
+    if (this.musicDelay && accent) {
+      pGain.connect(this.musicDelay);
+    }
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    // 3. Cinematic low drum / festival kick
+    const shouldKick = isCeleb ? beat % 2 === 0 : beat === 0 || beat === 4;
+    if (shouldKick) {
       const kick = ctx.createOscillator();
       const kGain = ctx.createGain();
       kick.type = 'sine';
-      kick.frequency.setValueAtTime(128, now);
-      kick.frequency.exponentialRampToValueAtTime(42, now + 0.17);
-      kGain.gain.setValueAtTime(0.15, now);
-      kGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      kick.frequency.setValueAtTime(isCeleb ? 132 : 98, now);
+      kick.frequency.exponentialRampToValueAtTime(isCeleb ? 38 : 34, now + (isCeleb ? 0.16 : 0.24));
+      kGain.gain.setValueAtTime(isCeleb ? 0.2 : 0.12, now);
+      kGain.gain.exponentialRampToValueAtTime(0.0001, now + (isCeleb ? 0.21 : 0.3));
       kick.connect(kGain);
       kGain.connect(out);
       kick.start(now);
-      kick.stop(now + 0.24);
-    } else if (!isCeleb && beatInBar === 0) {
-      const pulse = ctx.createOscillator();
-      const pGain = ctx.createGain();
-      pulse.type = 'sine';
-      pulse.frequency.setValueAtTime(86, now);
-      pulse.frequency.exponentialRampToValueAtTime(38, now + 0.22);
-      pGain.gain.setValueAtTime(0.075, now);
-      pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-      pulse.connect(pGain);
-      pGain.connect(out);
-      pulse.start(now);
-      pulse.stop(now + 0.3);
+      kick.stop(now + (isCeleb ? 0.24 : 0.32));
     }
 
-    // 3. Descending starlight "Fall From The Sky" arpeggio pluck routed into echo delay
-    const arpFreq = fallingArps[bar][beatInBar];
-    const pluck = ctx.createOscillator();
-    const pFilter = ctx.createBiquadFilter();
-    const pluckGain = ctx.createGain();
-    pluck.type = 'triangle';
-    pluck.frequency.setValueAtTime(arpFreq, now);
-    pFilter.type = 'lowpass';
-    pFilter.frequency.setValueAtTime(isCeleb ? 3200 : 2200, now);
-    pFilter.frequency.exponentialRampToValueAtTime(640, now + 0.55);
-
-    pluckGain.gain.setValueAtTime(0.0001, now);
-    pluckGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.068 : 0.048, now + 0.018);
-    pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
-
-    pluck.connect(pFilter);
-    pFilter.connect(pluckGain);
-    pluckGain.connect(out);
-    if (this.musicDelay) {
-      pluckGain.connect(this.musicDelay);
+    // 4. Crisp air hi-hat shimmer in celebration mode
+    if (isCeleb && this.noiseBuffer && beat % 2 === 1) {
+      const hat = ctx.createBufferSource();
+      hat.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 6800;
+      const hGain = ctx.createGain();
+      hGain.gain.setValueAtTime(0.0001, now);
+      hGain.gain.exponentialRampToValueAtTime(0.024, now + 0.004);
+      hGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+      hat.connect(hp);
+      hp.connect(hGain);
+      hGain.connect(out);
+      hat.start(now);
+      hat.stop(now + 0.085);
     }
-    pluck.start(now);
-    pluck.stop(now + 0.78);
 
-    // 4. Expressive soaring lead melody note
-    const leadFreq = leadMelody[step];
-    if (leadFreq) {
-      const lead = ctx.createOscillator();
-      const harmonic = ctx.createOscillator();
-      const leadFilter = ctx.createBiquadFilter();
-      const leadGain = ctx.createGain();
-
-      lead.type = 'sine';
-      lead.frequency.setValueAtTime(leadFreq, now);
-      harmonic.type = 'triangle';
-      harmonic.frequency.setValueAtTime(leadFreq * 0.5, now);
-
-      leadFilter.type = 'lowpass';
-      leadFilter.frequency.setValueAtTime(isCeleb ? 3600 : 2400, now);
-
-      leadGain.gain.setValueAtTime(0.0001, now);
-      leadGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.088 : 0.062, now + 0.06);
-      leadGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.18 * durScale);
-
-      lead.connect(leadFilter);
-      harmonic.connect(leadFilter);
-      leadFilter.connect(leadGain);
-      leadGain.connect(out);
+    // 5. Sweeping starlight high chime accent once per bar
+    if (beat === 4 || (isCeleb && beat === 0)) {
+      const star = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      star.type = 'sine';
+      star.frequency.setValueAtTime(shimmerNotes[bar] * (isCeleb && beat === 0 ? 2 : 1), now);
+      sGain.gain.setValueAtTime(0.0001, now);
+      sGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.048 : 0.032, now + 0.035);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+      star.connect(sGain);
+      sGain.connect(out);
       if (this.musicDelay) {
-        leadGain.connect(this.musicDelay);
+        sGain.connect(this.musicDelay);
       }
-
-      lead.start(now);
-      harmonic.start(now);
-      lead.stop(now + 1.25 * durScale);
-      harmonic.stop(now + 1.25 * durScale);
+      star.start(now);
+      star.stop(now + 1.42);
     }
   }
 

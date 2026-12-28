@@ -59,7 +59,7 @@ export function HeroSection({
 }: HeroSectionProps) {
   const isCelebrating = phase === 'finale' || phase === 'celebration';
   const activeTrackTitle =
-    MUSIC_TRACKS.find((t) => t.id === musicConfig.trackId)?.title || 'Fall From The Sky';
+    MUSIC_TRACKS.find((t) => t.id === musicConfig.trackId)?.title || 'Backsound Perayaan Kosmik';
   const leftUnits = [
     { key: 'days', value: padTwo(countdown.days), label: 'H', fullLabel: 'Hari' },
     { key: 'hours', value: padTwo(countdown.hours), label: 'J', fullLabel: 'Jam' },

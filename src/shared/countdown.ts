@@ -27,15 +27,16 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
 
 export const MUSIC_TRACKS: MusicTrackOption[] = [
   {
-    id: 'fall_from_the_sky',
-    title: 'Fall From The Sky',
-    subtitle: 'Melodi kosmik lembut dengan arpeggio jatuh bak bintang dan puncak perayaan sinematik.',
+    id: 'cosmic_anthem',
+    title: 'Backsound Perayaan Kosmik',
+    subtitle:
+      'Iringan sinematik megah dengan dentuman hangat, pad luar angkasa luas, dan klimaks kembang api.',
   },
 ];
 
 export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
   enabled: true,
-  trackId: 'fall_from_the_sky',
+  trackId: 'cosmic_anthem',
 };
 
 const VALID_TRACK_IDS = new Set<MusicTrackId>(MUSIC_TRACKS.map((t) => t.id));
