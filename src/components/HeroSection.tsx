@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Volume2, VolumeX, ArrowDown } from 'lucide-react';
+import { Volume2, VolumeX, ArrowDown, MapPin } from 'lucide-react';
 import type {
   CelebrationPhase,
   CountdownParts,
@@ -12,6 +12,7 @@ import {
   formatIndonesianDateTime,
   padTwo,
 } from '../shared/countdown';
+import type { ResolvedTimezoneInfo } from '../shared/timezone';
 
 interface HeroSectionProps {
   phase: CelebrationPhase;
@@ -23,6 +24,10 @@ interface HeroSectionProps {
   tickPulseKey: number;
   siteContent: SiteContentConfig;
   boomKey: number;
+  timezoneInfo: ResolvedTimezoneInfo;
+  locationBusy: boolean;
+  locationNotice: string | null;
+  onRequestLocation: () => void;
 }
 
 const SPARKS: Array<{
@@ -56,6 +61,10 @@ export function HeroSection({
   tickPulseKey,
   siteContent,
   boomKey,
+  timezoneInfo,
+  locationBusy,
+  locationNotice,
+  onRequestLocation,
 }: HeroSectionProps) {
   const isCelebrating = phase === 'finale' || phase === 'celebration';
   const activeTrackTitle =
@@ -69,14 +78,14 @@ export function HeroSection({
     { key: 'seconds', value: padTwo(countdown.seconds), label: 'D', fullLabel: 'Detik' },
   ];
 
-  // Calculate central glowing energy orb growth (0.14 far -> 1.0 imminent BOOM!)
+  // Calculate central glowing energy orb growth (0.14 far -> 1.0 imminent BOOM)
   const orbIntensity = calculateOrbIntensity(countdown.totalMs);
   const orbCorePx = Math.round(14 + orbIntensity * 44); // 14px -> 58px solid radiant core
   const orbGlowPx = Math.round(42 + orbIntensity * 140); // outer corona radius
   const orbPulseDuration = Math.max(0.42, 2.8 - orbIntensity * 2.3);
   const isImminent = !isCelebrating && countdown.totalMs > 0 && countdown.totalMs <= 10_000;
 
-  const targetFormatted = formatIndonesianDateTime(targetTimeMs, 'Asia/Jakarta');
+  const targetFormatted = formatIndonesianDateTime(targetTimeMs, timezoneInfo.timeZone);
 
   const renderBox = (unit: { key: string; value: string; label: string; fullLabel: string }) => (
     <div key={unit.key} className="flex flex-col items-center">
@@ -290,18 +299,44 @@ export function HeroSection({
               </div>
             </div>
 
-            <p className="mt-7 text-xs text-slate-300/85 sm:text-sm">
-              {isImminent ? (
-                <span className="font-semibold tracking-[0.16em] text-[#fff4c2]">
-                  Bersiaplah… Hitungan Terakhir!
+            <div className="mt-7 flex flex-col items-center gap-2">
+              <p className="text-xs text-slate-300/85 sm:text-sm">
+                {isImminent ? (
+                  <span className="font-semibold tracking-[0.16em] text-[#fff4c2]">
+                    Bersiaplah… Hitungan Terakhir!
+                  </span>
+                ) : (
+                  <>
+                    Target perayaan <span aria-hidden="true">·</span>{' '}
+                    <span className="tabular-nums text-slate-200">
+                      {targetFormatted} {timezoneInfo.shortLabel}
+                    </span>
+                  </>
+                )}
+              </p>
+
+              <button
+                type="button"
+                disabled={locationBusy}
+                onClick={onRequestLocation}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-400/20 bg-[#0a1026]/40 px-3 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[#d4af37]/45 hover:text-[#f7e29a] disabled:opacity-60 cursor-pointer"
+              >
+                <MapPin className="h-3 w-3 text-[#e6c667]" aria-hidden="true" />
+                <span>
+                  {locationBusy
+                    ? 'Meminta izin lokasi...'
+                    : timezoneInfo.source === 'geolocation'
+                    ? `Zona ${timezoneInfo.shortLabel} · Perbarui Lokasi`
+                    : 'Sesuaikan Zona dengan Lokasi'}
                 </span>
-              ) : (
-                <>
-                  Target perayaan <span aria-hidden="true">·</span>{' '}
-                  <span className="tabular-nums text-slate-200">{targetFormatted} WIB</span>
-                </>
+              </button>
+
+              {locationNotice && (
+                <p role="status" className="text-[11px] text-[#f7e29a]/90">
+                  {locationNotice}
+                </p>
               )}
-            </p>
+            </div>
           </div>
         ) : (
           <div className="animate-soft-reveal mb-10 w-full max-w-2xl rounded-2xl border border-[#f7e29a]/55 bg-[#0a1026]/65 px-6 py-8 backdrop-blur-md shadow-[0_22px_64px_rgba(212,175,55,0.22),inset_0_1px_0_rgba(255,246,209,0.28)] sm:px-10">

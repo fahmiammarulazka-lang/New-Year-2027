@@ -36,6 +36,7 @@ import {
 } from '../shared/countdown';
 import { INDONESIA_REGIONS, formatLocationLabel } from '../data/indonesiaRegions';
 import { audioEngine } from '../utils/audioEngine';
+import type { ResolvedTimezoneInfo } from '../shared/timezone';
 
 type AdminTab = 'waktu' | 'pesan' | 'teks';
 
@@ -49,6 +50,7 @@ interface AdminSettingsModalProps {
   wishes: WishItem[];
   siteContent: SiteContentConfig;
   musicConfig: MusicConfig;
+  timezoneInfo: ResolvedTimezoneInfo;
   onVerifyPin: (pin: string) => Promise<{ ok: boolean; error?: string }>;
   onLogout: () => void;
   onUpdateTargetTime: (targetTimeMs: number) => Promise<{ ok: boolean; error?: string }>;
@@ -83,6 +85,7 @@ export function AdminSettingsModal({
   wishes,
   siteContent,
   musicConfig,
+  timezoneInfo,
   onVerifyPin,
   onLogout,
   onUpdateTargetTime,
@@ -101,7 +104,7 @@ export function AdminSettingsModal({
   const [verifying, setVerifying] = useState(false);
 
   // Schedule tab state — separate numeric fields
-  const [offset, setOffset] = useState<TimezoneOffsetOption>('+07:00');
+  const [offset, setOffset] = useState<TimezoneOffsetOption>(timezoneInfo.offsetOption);
   const [timeFields, setTimeFields] = useState<SeparateDateTimeParts>({
     day: '01',
     month: '01',
@@ -130,6 +133,10 @@ export function AdminSettingsModal({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setOffset(timezoneInfo.offsetOption);
+  }, [timezoneInfo.offsetOption]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -557,7 +564,8 @@ export function AdminSettingsModal({
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <span className="text-slate-400">Jadwal ledakan</span>
                       <span className="tabular-nums text-slate-200">
-                        {formatIndonesianDateTime(targetTimeMs, 'Asia/Jakarta')} WIB
+                        {formatIndonesianDateTime(targetTimeMs, timezoneInfo.timeZone)}{' '}
+                        {timezoneInfo.shortLabel}
                       </span>
                     </div>
                   </div>
@@ -682,7 +690,8 @@ export function AdminSettingsModal({
                         <>
                           Pratinjau:{' '}
                           <span className="tabular-nums text-[#f7e29a]">
-                            {formatIndonesianDateTime(livePreviewParsed.timestampMs, 'Asia/Jakarta')} WIB
+                            {formatIndonesianDateTime(livePreviewParsed.timestampMs, timezoneInfo.timeZone)}{' '}
+                            {timezoneInfo.shortLabel}
                           </span>
                         </>
                       ) : (

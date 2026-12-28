@@ -14,24 +14,25 @@ import {
   validateMusicConfig,
   validateSiteContent,
   validateWishInput,
-} from './src/shared/countdown';
-import { isValidIndonesianLocation } from './src/data/indonesiaRegions';
+} from './src/shared/countdown.ts';
+import { isValidIndonesianLocation } from './src/data/indonesiaRegions.ts';
 import type {
   CelebrationPhase,
   MusicConfig,
   ServerStateSnapshot,
   SiteContentConfig,
   WishItem,
-} from './src/shared/types';
+} from './src/shared/types.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+const isVercel = Boolean(process.env.VERCEL);
 
 // Scrypt salt:hash verifier used when ADMIN_PIN env var is not configured.
 const DEFAULT_PIN_SCRYPT =
   '095d92bbe32f4acde856f41b9dd17208:1adb27ebc5c0ef524d6c78439b9c844463cb9c7de9e66743f90b8fd8c016383f30d643125a32b28fe34b892dc2974af1385e6df8df93df583b128a5648541752';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = isVercel ? '/tmp/gema-tahun-baru-2027' : path.resolve(process.cwd(), 'data');
 const STATE_FILE = path.resolve(DATA_DIR, 'state.json');
 
 interface PersistedState {
@@ -161,16 +162,50 @@ function broadcastPresence(): void {
   });
 }
 
-// Ephemeral admin session tokens stored strictly in server memory
-const adminTokens = new Map<string, number>();
+// Stateless HMAC-signed admin tokens so sessions stay valid across serverless cold starts & restarts
 const ADMIN_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 
-function cleanupExpiredTokens(): void {
-  const now = Date.now();
-  for (const [token, expiresAt] of adminTokens.entries()) {
-    if (expiresAt <= now) {
-      adminTokens.delete(token);
-    }
+function getTokenSigningKey(): Buffer {
+  const secretSource =
+    process.env.SESSION_SECRET?.trim() ||
+    `${process.env.ADMIN_PIN?.trim() || DEFAULT_PIN_SCRYPT}::gema-2027-admin-session`;
+  return crypto.createHash('sha256').update(secretSource).digest();
+}
+
+function issueAdminToken(): string {
+  const expiresAt = Date.now() + ADMIN_TOKEN_TTL_MS;
+  const nonce = crypto.randomBytes(12).toString('hex');
+  const payload = Buffer.from(JSON.stringify({ exp: expiresAt, nonce }), 'utf-8').toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', getTokenSigningKey())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifyAdminToken(token: string): boolean {
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0 || dotIdx === token.length - 1) return false;
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (payload.length > 256 || sig.length > 128) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', getTokenSigningKey())
+    .update(payload)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf-8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf-8');
+  if (sigBuf.length !== expectedBuf.length) return false;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return false;
+
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      exp?: unknown;
+    };
+    return typeof decoded.exp === 'number' && decoded.exp > Date.now();
+  } catch {
+    return false;
   }
 }
 
@@ -220,17 +255,13 @@ function verifyPin(candidate: string): boolean {
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  cleanupExpiredTokens();
   const authHeader = req.headers.authorization || '';
-  const match = /^Bearer\s+([a-f0-9]{32,128})$/i.exec(authHeader);
+  const match = /^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(authHeader);
   if (!match) {
     res.status(401).json({ error: 'Sesi pengaturan tidak sah. Silakan masukkan PIN kembali.' });
     return;
   }
-  const token = match[1];
-  const expiresAt = adminTokens.get(token);
-  if (!expiresAt || expiresAt <= Date.now()) {
-    adminTokens.delete(token);
+  if (!verifyAdminToken(match[1])) {
     res.status(401).json({ error: 'Sesi pengaturan telah berakhir. Silakan masukkan PIN kembali.' });
     return;
   }
@@ -245,51 +276,53 @@ function getClientIp(req: Request): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
-// Authoritative server phase watcher (ensures synced transition at exact target timestamp)
-setInterval(() => {
-  const now = Date.now();
-  const phase = determinePhase(now, state.targetTimeMs, state.finaleStartedAtMs, FINALE_DURATION_MS);
-  if (phase !== lastBroadcastPhase) {
-    const previous = lastBroadcastPhase;
-    lastBroadcastPhase = phase;
-    if (phase === 'finale') {
-      state.triggerId += 1;
-      if (state.finaleStartedAtMs === null) {
-        state.finaleStartedAtMs = state.targetTimeMs;
+// Authoritative server phase watcher (runs on persistent Node hosts only)
+function startBackgroundTimers(): void {
+  setInterval(() => {
+    const now = Date.now();
+    const phase = determinePhase(now, state.targetTimeMs, state.finaleStartedAtMs, FINALE_DURATION_MS);
+    if (phase !== lastBroadcastPhase) {
+      const previous = lastBroadcastPhase;
+      lastBroadcastPhase = phase;
+      if (phase === 'finale') {
+        state.triggerId += 1;
+        if (state.finaleStartedAtMs === null) {
+          state.finaleStartedAtMs = state.targetTimeMs;
+        }
+        persistState();
+        broadcastEvent('celebration:triggered', {
+          serverNow: now,
+          phase,
+          targetTimeMs: state.targetTimeMs,
+          finaleStartedAtMs: state.finaleStartedAtMs,
+          finaleDurationMs: FINALE_DURATION_MS,
+          triggerId: state.triggerId,
+        });
+      } else if (phase !== previous) {
+        broadcastEvent('phase:changed', {
+          serverNow: now,
+          phase,
+          targetTimeMs: state.targetTimeMs,
+          finaleStartedAtMs: state.finaleStartedAtMs,
+          finaleDurationMs: FINALE_DURATION_MS,
+        });
       }
-      persistState();
-      broadcastEvent('celebration:triggered', {
-        serverNow: now,
-        phase,
-        targetTimeMs: state.targetTimeMs,
-        finaleStartedAtMs: state.finaleStartedAtMs,
-        finaleDurationMs: FINALE_DURATION_MS,
-        triggerId: state.triggerId,
-      });
-    } else if (phase !== previous) {
-      broadcastEvent('phase:changed', {
-        serverNow: now,
-        phase,
-        targetTimeMs: state.targetTimeMs,
-        finaleStartedAtMs: state.finaleStartedAtMs,
-        finaleDurationMs: FINALE_DURATION_MS,
+    }
+  }, 250);
+
+  // Periodic clock-sync heartbeat over SSE so every client stays aligned with the server clock
+  setInterval(() => {
+    if (sseClients.size > 0) {
+      broadcastEvent('clock:sync', {
+        serverNow: Date.now(),
+        visitorCount: sseClients.size,
+        phase: determinePhase(Date.now(), state.targetTimeMs, state.finaleStartedAtMs, FINALE_DURATION_MS),
       });
     }
-  }
-}, 250);
+  }, 15_000);
+}
 
-// Periodic clock-sync heartbeat over SSE so every client stays aligned with the server clock
-setInterval(() => {
-  if (sseClients.size > 0) {
-    broadcastEvent('clock:sync', {
-      serverNow: Date.now(),
-      visitorCount: sseClients.size,
-      phase: determinePhase(Date.now(), state.targetTimeMs, state.finaleStartedAtMs, FINALE_DURATION_MS),
-    });
-  }
-}, 15_000);
-
-async function startServer(): Promise<void> {
+export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
@@ -421,8 +454,7 @@ async function startServer(): Promise<void> {
 
     // Clear failure bucket on valid unlock
     pinAttemptHistory.delete(ip);
-    const token = crypto.randomBytes(32).toString('hex');
-    adminTokens.set(token, Date.now() + ADMIN_TOKEN_TTL_MS);
+    const token = issueAdminToken();
 
     res.json({
       token,
@@ -590,6 +622,13 @@ async function startServer(): Promise<void> {
     res.json(state.musicConfig);
   });
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = createApiApp();
+  startBackgroundTimers();
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use('/src/assets', express.static(path.resolve(distDir, 'src/assets')));
@@ -612,7 +651,9 @@ async function startServer(): Promise<void> {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-  process.exit(1);
-});
+if (!isVercel) {
+  startServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  });
+}

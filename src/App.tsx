@@ -24,6 +24,13 @@ import type {
   SiteContentConfig,
   WishItem,
 } from './shared/types';
+import {
+  detectSystemTimezone,
+  resolveTimezoneFromCoordinates,
+  type ResolvedTimezoneInfo,
+} from './shared/timezone';
+
+const TIMEZONE_STORAGE_KEY = 'gema2027_timezone_pref';
 
 export default function App() {
   const [visitorCount, setVisitorCount] = useState<number>(1);
@@ -37,6 +44,29 @@ export default function App() {
   const [siteContent, setSiteContent] = useState<SiteContentConfig>(DEFAULT_SITE_CONTENT);
   const [musicConfig, setMusicConfig] = useState<MusicConfig>(DEFAULT_MUSIC_CONFIG);
   const [phase, setPhase] = useState<CelebrationPhase>('countdown');
+
+  // Visitor timezone: starts from saved location preference or device timezone
+  const [timezoneInfo, setTimezoneInfo] = useState<ResolvedTimezoneInfo>(() => {
+    try {
+      const saved = window.localStorage.getItem(TIMEZONE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<ResolvedTimezoneInfo>;
+        if (parsed.timeZone && parsed.shortLabel && parsed.offsetOption) {
+          return {
+            timeZone: parsed.timeZone,
+            shortLabel: parsed.shortLabel,
+            offsetOption: parsed.offsetOption,
+            source: parsed.source === 'geolocation' ? 'geolocation' : 'system',
+          };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return detectSystemTimezone();
+  });
+  const [locationBusy, setLocationBusy] = useState<boolean>(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   // Unique client connection ID for instant leave beacons on tab close
   const clientIdRef = useRef<string>(
@@ -309,6 +339,53 @@ export default function App() {
     setAudioEnabled(active);
   };
 
+  const handleRequestLocation = () => {
+    setLocationNotice(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      const fallback = detectSystemTimezone();
+      setTimezoneInfo(fallback);
+      setLocationNotice(
+        `Perangkat tidak mendukung akses lokasi. Menggunakan zona waktu ${fallback.shortLabel}.`
+      );
+      return;
+    }
+
+    setLocationBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const systemTz = detectSystemTimezone().timeZone;
+        const resolved = resolveTimezoneFromCoordinates(
+          position.coords.latitude,
+          position.coords.longitude,
+          systemTz
+        );
+        setTimezoneInfo(resolved);
+        try {
+          window.localStorage.setItem(TIMEZONE_STORAGE_KEY, JSON.stringify(resolved));
+        } catch {
+          // ignore
+        }
+        setLocationBusy(false);
+        setLocationNotice(`Zona waktu disesuaikan ke ${resolved.shortLabel} berdasarkan lokasi Anda.`);
+      },
+      (err) => {
+        const fallback = detectSystemTimezone();
+        setTimezoneInfo(fallback);
+        setLocationBusy(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationNotice(
+            `Izin lokasi ditolak — memakai zona waktu perangkat (${fallback.shortLabel}).`
+          );
+        } else {
+          setLocationNotice(
+            `Lokasi belum dapat dibaca — memakai zona waktu perangkat (${fallback.shortLabel}).`
+          );
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 }
+    );
+  };
+
   const handleSubmitWish = async (payload: {
     name: string;
     location: string;
@@ -338,6 +415,14 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin }),
       });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          ok: false,
+          error:
+            'Server API verifikasi tidak tersedia di alamat hosting ini (pastikan backend /api aktif).',
+        };
+      }
       const data = await response.json();
       if (!response.ok) {
         return { ok: false, error: data?.error || 'PIN tidak valid.' };
@@ -572,6 +657,10 @@ export default function App() {
           tickPulseKey={tickPulseKey}
           siteContent={siteContent}
           boomKey={boomKey}
+          timezoneInfo={timezoneInfo}
+          locationBusy={locationBusy}
+          locationNotice={locationNotice}
+          onRequestLocation={handleRequestLocation}
         />
 
         {isCelebrating ? (
@@ -613,6 +702,7 @@ export default function App() {
         wishes={wishes}
         siteContent={siteContent}
         musicConfig={musicConfig}
+        timezoneInfo={timezoneInfo}
         onVerifyPin={handleVerifyPin}
         onLogout={() => setAdminToken(null)}
         onUpdateTargetTime={handleUpdateTargetTime}
