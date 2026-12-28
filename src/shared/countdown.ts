@@ -1,4 +1,13 @@
-import type { CelebrationPhase, CountdownParts, SiteContentConfig, WishItem } from './types';
+import type {
+  CelebrationPhase,
+  CountdownParts,
+  MusicConfig,
+  MusicTrackId,
+  MusicTrackOption,
+  SeparateDateTimeParts,
+  SiteContentConfig,
+  WishItem,
+} from './types';
 
 export const DEFAULT_TARGET_ISO = '2027-01-01T00:00:00+07:00';
 export const DEFAULT_TARGET_MS = Date.parse(DEFAULT_TARGET_ISO);
@@ -15,6 +24,47 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   footerMessage:
     'Semoga di tahun yang baru ini, setiap langkah dipenuhi kesehatan, setiap usaha diberkahi kemudahan, hati kita senantiasa diliputi ketenangan, dan kebaikan terus bertumbuh untuk keluarga, sahabat, serta seluruh penjuru dunia.',
 };
+
+export const MUSIC_TRACKS: MusicTrackOption[] = [
+  {
+    id: 'fall_from_the_sky',
+    title: 'Fall From The Sky',
+    subtitle: 'Melodi kosmik lembut dengan arpeggio jatuh bak bintang dan puncak perayaan sinematik.',
+  },
+];
+
+export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
+  enabled: true,
+  trackId: 'fall_from_the_sky',
+};
+
+const VALID_TRACK_IDS = new Set<MusicTrackId>(MUSIC_TRACKS.map((t) => t.id));
+
+export function validateMusicConfig(raw: unknown): {
+  ok: boolean;
+  error?: string;
+  config?: MusicConfig;
+} {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Pengaturan lagu tidak valid.' };
+  }
+  const input = raw as Partial<Record<keyof MusicConfig, unknown>>;
+  if (typeof input.enabled !== 'boolean') {
+    return { ok: false, error: 'Status penggunaan lagu harus aktif atau nonaktif.' };
+  }
+  const trackId =
+    typeof input.trackId === 'string' && VALID_TRACK_IDS.has(input.trackId as MusicTrackId)
+      ? (input.trackId as MusicTrackId)
+      : DEFAULT_MUSIC_CONFIG.trackId;
+
+  return {
+    ok: true,
+    config: {
+      enabled: input.enabled,
+      trackId,
+    },
+  };
+}
 
 /**
  * Returns a normalized intensity value from 0.12 (distant countdown) up to 1.0 (imminent BOOM)
@@ -281,4 +331,80 @@ export function timestampToInputParts(
     date: `${year}-${month}-${day}`,
     time: `${hour}:${minute}:${second}`,
   };
+}
+
+export function timestampToSeparateFields(
+  timestampMs: number,
+  offset: string
+): SeparateDateTimeParts {
+  const { date, time } = timestampToInputParts(timestampMs, offset);
+  const [year, month, day] = date.split('-');
+  const [hour, minute, second] = time.split(':');
+  return {
+    day: day || '01',
+    month: month || '01',
+    year: year || '2027',
+    hour: hour || '00',
+    minute: minute || '00',
+    second: second || '00',
+  };
+}
+
+export function parseSeparateDateTimeFields(
+  fields: SeparateDateTimeParts,
+  offset: string
+): { ok: true; timestampMs: number } | { ok: false; error: string } {
+  const year = Number(fields.year.trim());
+  const month = Number(fields.month.trim());
+  const day = Number(fields.day.trim());
+  const hour = Number(fields.hour.trim() === '' ? '0' : fields.hour.trim());
+  const minute = Number(fields.minute.trim() === '' ? '0' : fields.minute.trim());
+  const second = Number(fields.second.trim() === '' ? '0' : fields.second.trim());
+
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    !Number.isInteger(second)
+  ) {
+    return { ok: false, error: 'Semua kolom tanggal dan waktu harus berupa angka bulat.' };
+  }
+  if (year < 2025 || year > 2100) {
+    return { ok: false, error: 'Tahun harus berada di antara 2025 sampai 2100.' };
+  }
+  if (month < 1 || month > 12) {
+    return { ok: false, error: 'Bulan harus berada di antara 1 sampai 12.' };
+  }
+  if (day < 1 || day > 31) {
+    return { ok: false, error: 'Tanggal harus berada di antara 1 sampai 31.' };
+  }
+  if (hour < 0 || hour > 23) {
+    return { ok: false, error: 'Jam harus berada di antara 0 sampai 23.' };
+  }
+  if (minute < 0 || minute > 59) {
+    return { ok: false, error: 'Menit harus berada di antara 0 sampai 59.' };
+  }
+  if (second < 0 || second > 59) {
+    return { ok: false, error: 'Detik harus berada di antara 0 sampai 59.' };
+  }
+
+  // Verify calendar date actually exists (e.g. reject Feb 30 or Apr 31)
+  const checkUtc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    checkUtc.getUTCFullYear() !== year ||
+    checkUtc.getUTCMonth() !== month - 1 ||
+    checkUtc.getUTCDate() !== day
+  ) {
+    return { ok: false, error: 'Tanggal tersebut tidak tersedia di kalender.' };
+  }
+
+  const dateStr = `${String(year).padStart(4, '0')}-${padTwo(month)}-${padTwo(day)}`;
+  const timeStr = `${padTwo(hour)}:${padTwo(minute)}:${padTwo(second)}`;
+  const parsed = parseCustomDateTimeToMs(dateStr, timeStr, offset);
+  if (parsed === null) {
+    return { ok: false, error: 'Format zona waktu tidak valid.' };
+  }
+  return { ok: true, timestampMs: parsed };
 }

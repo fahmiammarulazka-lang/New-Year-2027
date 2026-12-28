@@ -18,6 +18,28 @@ export interface SiteContentConfig {
   footerMessage: string;
 }
 
+export type MusicTrackId = 'fall_from_the_sky';
+
+export interface MusicConfig {
+  enabled: boolean;
+  trackId: MusicTrackId;
+}
+
+export interface MusicTrackOption {
+  id: MusicTrackId;
+  title: string;
+  subtitle: string;
+}
+
+export interface SeparateDateTimeParts {
+  day: string;
+  month: string;
+  year: string;
+  hour: string;
+  minute: string;
+  second: string;
+}
+
 export interface ServerStateSnapshot {
   serverNow: number;
   visitorCount: number;
@@ -28,6 +50,7 @@ export interface ServerStateSnapshot {
   triggerId: number;
   wishes: WishItem[];
   siteContent: SiteContentConfig;
+  musicConfig: MusicConfig;
 }
 
 export interface CountdownParts {

@@ -9,6 +9,7 @@ import { AdminSettingsModal } from './components/AdminSettingsModal';
 import { Footer } from './components/Footer';
 import { audioEngine } from './utils/audioEngine';
 import {
+  DEFAULT_MUSIC_CONFIG,
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
@@ -18,6 +19,7 @@ import {
 } from './shared/countdown';
 import type {
   CelebrationPhase,
+  MusicConfig,
   ServerStateSnapshot,
   SiteContentConfig,
   WishItem,
@@ -33,6 +35,7 @@ export default function App() {
   const [boomKey, setBoomKey] = useState<number>(0);
   const [wishes, setWishes] = useState<WishItem[]>([]);
   const [siteContent, setSiteContent] = useState<SiteContentConfig>(DEFAULT_SITE_CONTENT);
+  const [musicConfig, setMusicConfig] = useState<MusicConfig>(DEFAULT_MUSIC_CONFIG);
   const [phase, setPhase] = useState<CelebrationPhase>('countdown');
 
   // Unique client connection ID for instant leave beacons on tab close
@@ -73,6 +76,9 @@ export default function App() {
     setWishes(Array.isArray(snapshot.wishes) ? snapshot.wishes : []);
     if (snapshot.siteContent) {
       setSiteContent(snapshot.siteContent);
+    }
+    if (snapshot.musicConfig) {
+      setMusicConfig(snapshot.musicConfig);
     }
     setPhase(snapshot.phase);
   }, []);
@@ -183,6 +189,15 @@ export default function App() {
         }
       });
 
+      eventSource.addEventListener('music:updated', (event) => {
+        try {
+          const updated = JSON.parse((event as MessageEvent).data) as MusicConfig;
+          setMusicConfig(updated);
+        } catch {
+          // ignore
+        }
+      });
+
       eventSource.addEventListener('celebration:triggered', (event) => {
         try {
           const data = JSON.parse((event as MessageEvent).data) as {
@@ -284,6 +299,10 @@ export default function App() {
     document.body.dataset.phase = phase;
     audioEngine.setMode(phase === 'countdown' ? 'ambient' : 'celebration');
   }, [phase]);
+
+  useEffect(() => {
+    audioEngine.setMusicConfig(musicConfig);
+  }, [musicConfig]);
 
   const handleToggleAudio = async () => {
     const active = await audioEngine.toggle();
@@ -473,6 +492,24 @@ export default function App() {
     }
   };
 
+  const handleUpdateMusic = async (config: MusicConfig) => {
+    if (!adminToken) return { ok: false, error: 'Sesi pengaturan tidak aktif.' };
+    try {
+      const response = await fetch('/api/admin/music', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify(config),
+      });
+      const data = await response.json();
+      if (response.status === 401) setAdminToken(null);
+      if (!response.ok) return { ok: false, error: data?.error || 'Gagal menyimpan pilihan lagu.' };
+      setMusicConfig(data as MusicConfig);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Koneksi gagal saat menyimpan pilihan lagu.' };
+    }
+  };
+
   const countdown = getCountdownParts(targetTimeMs, syncedNow);
   const isCelebrating = phase === 'finale' || phase === 'celebration';
 
@@ -530,6 +567,7 @@ export default function App() {
           countdown={countdown}
           targetTimeMs={targetTimeMs}
           audioEnabled={audioEnabled}
+          musicConfig={musicConfig}
           onToggleAudio={handleToggleAudio}
           tickPulseKey={tickPulseKey}
           siteContent={siteContent}
@@ -574,11 +612,13 @@ export default function App() {
         phase={phase}
         wishes={wishes}
         siteContent={siteContent}
+        musicConfig={musicConfig}
         onVerifyPin={handleVerifyPin}
         onLogout={() => setAdminToken(null)}
         onUpdateTargetTime={handleUpdateTargetTime}
         onTriggerNow={handleTriggerNow}
         onResetDefault={handleResetDefault}
+        onUpdateMusic={handleUpdateMusic}
         onEditWish={handleEditWish}
         onDeleteWish={handleDeleteWish}
         onClearAllWishes={handleClearAllWishes}

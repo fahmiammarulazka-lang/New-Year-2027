@@ -1,3 +1,5 @@
+import type { MusicConfig, MusicTrackId } from '../shared/types';
+
 export type FireworkShape =
   | 'sphere'
   | 'star'
@@ -13,12 +15,21 @@ class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicDelay: DelayNode | null = null;
   private sfxGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private musicTimer: number | null = null;
+  private previewTimer: number | null = null;
+  private celebrationBedTimer: number | null = null;
+  private previewStep = 0;
+  private previewTrackId: MusicTrackId | null = null;
   private stepIndex = 0;
   private enabled = false;
   private mode: MusicMode = 'ambient';
+  private musicConfig: MusicConfig = {
+    enabled: true,
+    trackId: 'fall_from_the_sky',
+  };
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -30,12 +41,25 @@ class AudioEngine {
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.72;
+      this.masterGain.gain.value = 0.78;
       this.masterGain.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.42;
+      this.musicGain.gain.value = 0.46;
       this.musicGain.connect(this.masterGain);
+
+      // Gentle celestial stereo-like echo trail for falling sky plucks
+      this.musicDelay = this.ctx.createDelay(1.0);
+      this.musicDelay.delayTime.value = 0.36;
+      const delayFilter = this.ctx.createBiquadFilter();
+      delayFilter.type = 'lowpass';
+      delayFilter.frequency.value = 2200;
+      const feedback = this.ctx.createGain();
+      feedback.gain.value = 0.34;
+      this.musicDelay.connect(delayFilter);
+      delayFilter.connect(feedback);
+      feedback.connect(this.musicDelay);
+      delayFilter.connect(this.musicGain);
 
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = 0.65;
@@ -61,10 +85,30 @@ class AudioEngine {
   }
 
   public setMode(mode: MusicMode): void {
-    if (this.mode === mode) return;
+    const prev = this.mode;
+    if (prev === mode) return;
     this.mode = mode;
     this.stepIndex = 0;
+    if (mode === 'celebration') {
+      if (this.enabled) {
+        this.playCelebrationSoundback();
+        this.startCelebrationBed();
+      }
+    } else {
+      this.stopCelebrationBed();
+    }
     if (this.enabled) {
+      this.restartMusicLoop();
+    }
+  }
+
+  public setMusicConfig(config: MusicConfig): void {
+    const changed =
+      this.musicConfig.enabled !== config.enabled ||
+      this.musicConfig.trackId !== config.trackId;
+    this.musicConfig = { ...config };
+    if (changed && this.enabled) {
+      this.stepIndex = 0;
       this.restartMusicLoop();
     }
   }
@@ -88,25 +132,99 @@ class AudioEngine {
         return;
       }
     }
+    this.stopPreview();
     this.enabled = true;
     if (this.masterGain) {
       const now = ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(0.72, now, 0.15);
+      this.masterGain.gain.setTargetAtTime(0.78, now, 0.14);
     }
     this.restartMusicLoop();
   }
 
   public disable(): void {
     this.enabled = false;
+    this.stopCelebrationBed();
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
-    if (this.ctx && this.masterGain) {
+    if (this.ctx && this.masterGain && this.previewTimer === null) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(0.0001, now, 0.12);
+    }
+  }
+
+  /**
+   * Previews the epic celebration soundback (crowd cheer/applause, triumphant brass fanfare,
+   * and sparkling New Year bell cascade) from the admin settings panel.
+   */
+  public async previewSoundback(): Promise<boolean> {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    this.stopPreview();
+    if (this.masterGain) {
+      const now = ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(0.82, now, 0.08);
+    }
+    this.playCelebrationSoundbackInternal(ctx, 1.0);
+    return true;
+  }
+
+  public async previewTrack(trackId: MusicTrackId): Promise<boolean> {
+    if (this.previewTrackId === trackId) {
+      this.stopPreview();
+      return false;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    this.stopPreview();
+    if (this.masterGain) {
+      const now = ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(0.78, now, 0.08);
+    }
+    this.previewTrackId = trackId;
+    this.previewStep = 0;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
+      if (this.previewTrackId === 'fall_from_the_sky') {
+        this.playFallFromTheSkyStep(this.ctx, this.musicGain, this.previewStep, 'ambient');
+      }
+      this.previewStep += 1;
+    };
+    tick();
+    this.previewTimer = window.setInterval(tick, 470);
+    return true;
+  }
+
+  public stopPreview(): void {
+    if (this.previewTimer !== null) {
+      window.clearInterval(this.previewTimer);
+      this.previewTimer = null;
+    }
+    this.previewTrackId = null;
+    if (!this.enabled && this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(0.0001, now, 0.1);
     }
   }
 
@@ -115,12 +233,12 @@ class AudioEngine {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
-    if (!this.enabled) return;
+    if (!this.enabled || !this.musicConfig.enabled) return;
 
     this.playMusicBeat();
-    const intervalMs = this.mode === 'celebration' ? 520 : 1900;
+    const intervalMs = this.mode === 'celebration' ? 420 : 470;
     this.musicTimer = window.setInterval(() => {
-      if (this.enabled) {
+      if (this.enabled && this.musicConfig.enabled) {
         this.playMusicBeat();
       }
     }, intervalMs);
@@ -129,124 +247,180 @@ class AudioEngine {
   private playMusicBeat(): void {
     const ctx = this.ctx;
     const out = this.musicGain;
-    if (!ctx || !out || ctx.state !== 'running') return;
+    if (!ctx || !out || ctx.state !== 'running' || !this.musicConfig.enabled) return;
 
-    if (this.mode === 'ambient') {
-      this.playAmbientPhrase(ctx, out);
-    } else {
-      this.playCelebrationPhrase(ctx, out);
+    if (this.musicConfig.trackId === 'fall_from_the_sky') {
+      this.playFallFromTheSkyStep(ctx, out, this.stepIndex, this.mode);
     }
     this.stepIndex += 1;
   }
 
-  private playAmbientPhrase(ctx: AudioContext, out: GainNode): void {
+  /**
+   * "Fall From The Sky" — original Web Audio celestial composition in F# minor / A major.
+   * Features warm sweeping sky pads, descending starlight arpeggio cascades with echo trail,
+   * deep steady sub-bass foundation, and a soaring lead melody.
+   */
+  private playFallFromTheSkyStep(
+    ctx: AudioContext,
+    out: GainNode,
+    rawStep: number,
+    mode: MusicMode
+  ): void {
     const now = ctx.currentTime;
-    const chords = [
-      [130.81, 196.0, 246.94, 329.63], // Cmaj7
-      [110.0, 164.81, 220.0, 261.63], // Am7
-      [146.83, 220.0, 261.63, 329.63], // Dm9
-      [98.0, 146.83, 196.0, 246.94], // Gmaj
-    ];
-    const melody = [523.25, 659.25, 587.33, 783.99, 659.25, 493.88, 523.25, 392.0];
+    const step = rawStep % 32; // 4 bars x 8 eighth-note steps
+    const bar = Math.floor(step / 8); // 0..3
+    const beatInBar = step % 8; // 0..7
+    const isCeleb = mode === 'celebration';
+    const durScale = isCeleb ? 0.88 : 1.0;
 
-    if (this.stepIndex % 2 === 0) {
-      const chord = chords[Math.floor(this.stepIndex / 2) % chords.length];
-      chord.forEach((freq, idx) => {
+    // Emotional sky-fall chord progression: F#m7 -> Dmaj7 -> Aadd9 -> E6
+    const bassRoots = [92.5, 73.42, 110.0, 82.41];
+    const padChords: number[][] = [
+      [185.0, 220.0, 277.18, 329.63], // F#m7
+      [146.83, 220.0, 277.18, 369.99], // Dmaj7
+      [220.0, 277.18, 329.63, 493.88], // Aadd9
+      [164.81, 246.94, 329.63, 415.3], // E
+    ];
+
+    // Cascading descending ("falling from the sky") crystalline arpeggios per bar
+    const fallingArps: number[][] = [
+      [880.0, 739.99, 659.25, 554.37, 440.0, 369.99, 440.0, 554.37],
+      [739.99, 659.25, 554.37, 440.0, 369.99, 293.66, 369.99, 554.37],
+      [987.77, 880.0, 659.25, 554.37, 493.88, 440.0, 329.63, 440.0],
+      [830.61, 659.25, 554.37, 493.88, 415.3, 329.63, 415.3, 659.25],
+    ];
+
+    // Soaring emotional top melody (null = breathe/hold)
+    const leadMelody: Array<number | null> = [
+      739.99, null, 659.25, null, 554.37, 659.25, 440.0, null,
+      554.37, null, 739.99, null, 880.0, 739.99, 659.25, null,
+      659.25, null, 880.0, null, 987.77, 880.0, 659.25, null,
+      739.99, null, 659.25, 554.37, 493.88, null, 415.3, null,
+    ];
+
+    // 1. Lush warm pad & deep sub-bass at bar downbeat
+    if (beatInBar === 0) {
+      const pad = padChords[bar];
+      pad.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
-        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(freq, now);
+        osc.detune.setValueAtTime(idx === 1 ? -5 : idx === 2 ? 5 : 0, now);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(680, now);
+        filter.frequency.setValueAtTime(isCeleb ? 1400 : 720, now);
+        filter.frequency.linearRampToValueAtTime(isCeleb ? 2100 : 1080, now + 1.8 * durScale);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.045 / chord.length + 0.015, now + 0.9);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.1);
+        gain.gain.exponentialRampToValueAtTime(isCeleb ? 0.05 : 0.036, now + 0.45);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.9 * durScale);
 
         osc.connect(filter);
         filter.connect(gain);
         gain.connect(out);
         osc.start(now);
-        osc.stop(now + 4.3);
+        osc.stop(now + 4.1 * durScale);
       });
+
+      // Warm sustained sub bass
+      const bass = ctx.createOscillator();
+      const bGain = ctx.createGain();
+      bass.type = 'sine';
+      bass.frequency.setValueAtTime(bassRoots[bar], now);
+      bGain.gain.setValueAtTime(0.0001, now);
+      bGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.14 : 0.095, now + 0.18);
+      bGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.7 * durScale);
+      bass.connect(bGain);
+      bGain.connect(out);
+      bass.start(now);
+      bass.stop(now + 3.9 * durScale);
     }
 
-    // Soft celestial bell chime
-    const note = melody[this.stepIndex % melody.length];
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(note, now + 0.2);
-    gain.gain.setValueAtTime(0.0001, now + 0.2);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.26);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
-
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now + 0.2);
-    osc.stop(now + 2.2);
-  }
-
-  private playCelebrationPhrase(ctx: AudioContext, out: GainNode): void {
-    const now = ctx.currentTime;
-    const step = this.stepIndex % 16;
-
-    const progression = [
-      [261.63, 329.63, 392.0, 523.25], // C
-      [196.0, 246.94, 293.66, 392.0], // G
-      [220.0, 261.63, 329.63, 440.0], // Am
-      [174.61, 220.0, 261.63, 349.23], // F
-    ];
-    const chord = progression[Math.floor(step / 4) % progression.length];
-
-    // Warm uplifting chord stab on bar downbeats
-    if (step % 4 === 0) {
-      chord.forEach((freq) => {
-        const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1600, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.055, now + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(out);
-        osc.start(now);
-        osc.stop(now + 1.55);
-      });
-
-      // Soft celebratory kick pulse
+    // 2. Gentle heartbeat / celebration kick pulse
+    if (isCeleb && (beatInBar === 0 || beatInBar === 4)) {
       const kick = ctx.createOscillator();
       const kGain = ctx.createGain();
       kick.type = 'sine';
-      kick.frequency.setValueAtTime(125, now);
-      kick.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-      kGain.gain.setValueAtTime(0.14, now);
-      kGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+      kick.frequency.setValueAtTime(128, now);
+      kick.frequency.exponentialRampToValueAtTime(42, now + 0.17);
+      kGain.gain.setValueAtTime(0.15, now);
+      kGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
       kick.connect(kGain);
       kGain.connect(out);
       kick.start(now);
-      kick.stop(now + 0.22);
+      kick.stop(now + 0.24);
+    } else if (!isCeleb && beatInBar === 0) {
+      const pulse = ctx.createOscillator();
+      const pGain = ctx.createGain();
+      pulse.type = 'sine';
+      pulse.frequency.setValueAtTime(86, now);
+      pulse.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+      pGain.gain.setValueAtTime(0.075, now);
+      pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      pulse.connect(pGain);
+      pGain.connect(out);
+      pulse.start(now);
+      pulse.stop(now + 0.3);
     }
 
-    // Joyful sparkling arpeggio
-    const arpFreq = chord[step % chord.length] * (step % 2 === 0 ? 2 : 1);
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(arpFreq, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.06, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + 0.45);
+    // 3. Descending starlight "Fall From The Sky" arpeggio pluck routed into echo delay
+    const arpFreq = fallingArps[bar][beatInBar];
+    const pluck = ctx.createOscillator();
+    const pFilter = ctx.createBiquadFilter();
+    const pluckGain = ctx.createGain();
+    pluck.type = 'triangle';
+    pluck.frequency.setValueAtTime(arpFreq, now);
+    pFilter.type = 'lowpass';
+    pFilter.frequency.setValueAtTime(isCeleb ? 3200 : 2200, now);
+    pFilter.frequency.exponentialRampToValueAtTime(640, now + 0.55);
+
+    pluckGain.gain.setValueAtTime(0.0001, now);
+    pluckGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.068 : 0.048, now + 0.018);
+    pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+
+    pluck.connect(pFilter);
+    pFilter.connect(pluckGain);
+    pluckGain.connect(out);
+    if (this.musicDelay) {
+      pluckGain.connect(this.musicDelay);
+    }
+    pluck.start(now);
+    pluck.stop(now + 0.78);
+
+    // 4. Expressive soaring lead melody note
+    const leadFreq = leadMelody[step];
+    if (leadFreq) {
+      const lead = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
+      const leadFilter = ctx.createBiquadFilter();
+      const leadGain = ctx.createGain();
+
+      lead.type = 'sine';
+      lead.frequency.setValueAtTime(leadFreq, now);
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(leadFreq * 0.5, now);
+
+      leadFilter.type = 'lowpass';
+      leadFilter.frequency.setValueAtTime(isCeleb ? 3600 : 2400, now);
+
+      leadGain.gain.setValueAtTime(0.0001, now);
+      leadGain.gain.exponentialRampToValueAtTime(isCeleb ? 0.088 : 0.062, now + 0.06);
+      leadGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.18 * durScale);
+
+      lead.connect(leadFilter);
+      harmonic.connect(leadFilter);
+      leadFilter.connect(leadGain);
+      leadGain.connect(out);
+      if (this.musicDelay) {
+        leadGain.connect(this.musicDelay);
+      }
+
+      lead.start(now);
+      harmonic.start(now);
+      lead.stop(now + 1.25 * durScale);
+      harmonic.stop(now + 1.25 * durScale);
+    }
   }
 
   public playRocketWhistle(): void {
@@ -268,6 +442,159 @@ class AudioEngine {
     gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.42);
+  }
+
+  /**
+   * Grand celebration soundback bed: warm applause/cheer crowd swell, triumphant brass fanfare,
+   * and shimmering golden New Year chime cascade.
+   */
+  public playCelebrationSoundback(): void {
+    if (!this.enabled || !this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') {
+      return;
+    }
+    this.playCelebrationSoundbackInternal(this.ctx, 1.0);
+  }
+
+  private startCelebrationBed(): void {
+    this.stopCelebrationBed();
+    if (!this.enabled) return;
+    this.celebrationBedTimer = window.setInterval(() => {
+      if (!this.enabled || this.mode !== 'celebration' || !this.ctx || this.ctx.state !== 'running') {
+        return;
+      }
+      this.playApplauseSwell(this.ctx, 0.34, 3.6);
+    }, 3900);
+  }
+
+  private stopCelebrationBed(): void {
+    if (this.celebrationBedTimer !== null) {
+      window.clearInterval(this.celebrationBedTimer);
+      this.celebrationBedTimer = null;
+    }
+  }
+
+  private playApplauseSwell(ctx: AudioContext, level: number, durationSec: number): void {
+    if (!this.sfxGain || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+
+    // Two offset band-passed noise layers recreate a wide cheering crowd & applause wash
+    const layers = [
+      { freq: 950, q: 0.7, delay: 0.0, peak: 0.18 * level },
+      { freq: 2150, q: 0.9, delay: 0.08, peak: 0.14 * level },
+      { freq: 580, q: 1.4, delay: 0.04, peak: 0.11 * level },
+    ];
+    for (const layer of layers) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(layer.freq, now + layer.delay);
+      filter.frequency.linearRampToValueAtTime(layer.freq * 1.18, now + layer.delay + durationSec * 0.4);
+      filter.frequency.linearRampToValueAtTime(layer.freq * 0.92, now + layer.delay + durationSec);
+      filter.Q.value = layer.q;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + layer.delay);
+      gain.gain.exponentialRampToValueAtTime(layer.peak, now + layer.delay + 0.55);
+      gain.gain.exponentialRampToValueAtTime(layer.peak * 0.72, now + layer.delay + durationSec * 0.72);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + layer.delay + durationSec);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(now + layer.delay);
+      src.stop(now + layer.delay + durationSec + 0.1);
+    }
+
+    // Subtle clapping transients
+    const clapCount = Math.floor(durationSec * 9);
+    for (let i = 0; i < clapCount; i++) {
+      const t = now + 0.1 + Math.random() * (durationSec - 0.3);
+      const pop = ctx.createBufferSource();
+      pop.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1400 + Math.random() * 1400;
+      bp.Q.value = 2.2;
+      const pg = ctx.createGain();
+      pg.gain.setValueAtTime(0.0001, t);
+      pg.gain.exponentialRampToValueAtTime((0.025 + Math.random() * 0.03) * level, t + 0.005);
+      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+      pop.connect(bp);
+      bp.connect(pg);
+      pg.connect(this.sfxGain);
+      pop.start(t);
+      pop.stop(t + 0.065);
+    }
+  }
+
+  private playCelebrationSoundbackInternal(ctx: AudioContext, level: number): void {
+    if (!this.sfxGain || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+
+    // 1. Crowd cheer & applause wave
+    this.playApplauseSwell(ctx, 1.0 * level, 5.2);
+
+    // 2. Triumphant New Year brass fanfare progression (A major soaring fifths -> bright chord)
+    const fanfareEvents: Array<{ t: number; dur: number; notes: number[]; vol: number }> = [
+      { t: 0.05, dur: 0.38, notes: [440, 554.37], vol: 0.09 },
+      { t: 0.42, dur: 0.38, notes: [554.37, 659.25], vol: 0.1 },
+      { t: 0.78, dur: 0.44, notes: [659.25, 880], vol: 0.11 },
+      { t: 1.22, dur: 2.8, notes: [220, 440, 554.37, 659.25, 880], vol: 0.13 },
+    ];
+
+    for (const ev of fanfareEvents) {
+      ev.notes.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc2.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + ev.t);
+        osc2.frequency.setValueAtTime(freq * 1.004, now + ev.t);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(650, now + ev.t);
+        filter.frequency.exponentialRampToValueAtTime(2800, now + ev.t + 0.18);
+        filter.frequency.exponentialRampToValueAtTime(1100, now + ev.t + ev.dur);
+
+        gain.gain.setValueAtTime(0.0001, now + ev.t);
+        gain.gain.exponentialRampToValueAtTime((ev.vol / ev.notes.length) * level * 2.2, now + ev.t + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + ev.t + ev.dur);
+
+        osc.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.sfxGain!);
+        osc.start(now + ev.t);
+        osc2.start(now + ev.t);
+        osc.stop(now + ev.t + ev.dur + 0.08);
+        osc2.stop(now + ev.t + ev.dur + 0.08);
+      });
+    }
+
+    // 3. Golden sparkling bell chime cascade
+    const bells = [880, 987.77, 1108.73, 1318.51, 1479.98, 1760];
+    bells.forEach((freq, idx) => {
+      const t = now + 0.28 + idx * 0.14;
+      const bell = ctx.createOscillator();
+      const bg = ctx.createGain();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(freq, t);
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.exponentialRampToValueAtTime(0.075 * level, t + 0.015);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+      bell.connect(bg);
+      bg.connect(this.sfxGain!);
+      if (this.musicDelay) {
+        bg.connect(this.musicDelay);
+      }
+      bell.start(t);
+      bell.stop(t + 1.65);
+    });
   }
 
   public playSupernovaBoom(): void {
@@ -305,6 +632,13 @@ class AudioEngine {
     nGain.connect(this.sfxGain);
     noise.start(now);
     noise.stop(now + 2.0);
+
+    // Layer triumphant celebration soundback directly after BOOM
+    window.setTimeout(() => {
+      if (this.enabled && this.ctx && this.ctx.state === 'running') {
+        this.playCelebrationSoundbackInternal(this.ctx, 0.9);
+      }
+    }, 180);
   }
 
   public playFireworkBurst(shape: FireworkShape, intensity: number = 1): void {

@@ -5,16 +5,24 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import {
+  DEFAULT_MUSIC_CONFIG,
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
   determinePhase,
   upsertWishIdempotent,
+  validateMusicConfig,
   validateSiteContent,
   validateWishInput,
 } from './src/shared/countdown';
 import { isValidIndonesianLocation } from './src/data/indonesiaRegions';
-import type { CelebrationPhase, ServerStateSnapshot, SiteContentConfig, WishItem } from './src/shared/types';
+import type {
+  CelebrationPhase,
+  MusicConfig,
+  ServerStateSnapshot,
+  SiteContentConfig,
+  WishItem,
+} from './src/shared/types';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -32,6 +40,7 @@ interface PersistedState {
   triggerId: number;
   wishes: WishItem[];
   siteContent: SiteContentConfig;
+  musicConfig: MusicConfig;
 }
 
 const INITIAL_WISHES: WishItem[] = [];
@@ -68,7 +77,11 @@ function loadState(): PersistedState {
       const siteContent = contentCheck.ok && contentCheck.content
         ? contentCheck.content
         : { ...DEFAULT_SITE_CONTENT };
-      return { targetTimeMs, finaleStartedAtMs, triggerId, wishes, siteContent };
+      const musicCheck = validateMusicConfig(parsed.musicConfig);
+      const musicConfig = musicCheck.ok && musicCheck.config
+        ? musicCheck.config
+        : { ...DEFAULT_MUSIC_CONFIG };
+      return { targetTimeMs, finaleStartedAtMs, triggerId, wishes, siteContent, musicConfig };
     }
   } catch (err) {
     console.error('Failed to read persisted state, falling back to defaults:', err);
@@ -79,6 +92,7 @@ function loadState(): PersistedState {
     triggerId: 0,
     wishes: [...INITIAL_WISHES],
     siteContent: { ...DEFAULT_SITE_CONTENT },
+    musicConfig: { ...DEFAULT_MUSIC_CONFIG },
   };
 }
 
@@ -112,6 +126,7 @@ function getSnapshot(): ServerStateSnapshot {
     triggerId: state.triggerId,
     wishes: state.wishes,
     siteContent: state.siteContent,
+    musicConfig: state.musicConfig,
   };
 }
 
@@ -560,6 +575,19 @@ async function startServer(): Promise<void> {
     persistState();
     broadcastEvent('content:updated', state.siteContent);
     res.json(state.siteContent);
+  });
+
+  // Admin: update background music toggle and selected song
+  app.post('/api/admin/music', requireAdmin, (req: Request, res: Response) => {
+    const check = validateMusicConfig(req.body);
+    if (!check.ok || !check.config) {
+      res.status(400).json({ error: check.error || 'Pengaturan lagu tidak valid.' });
+      return;
+    }
+    state.musicConfig = check.config;
+    persistState();
+    broadcastEvent('music:updated', state.musicConfig);
+    res.json(state.musicConfig);
   });
 
   if (isProduction) {

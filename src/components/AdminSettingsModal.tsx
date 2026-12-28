@@ -12,9 +12,15 @@ import {
   Pencil,
   Trash2,
   Pin,
+  Music2,
+  Play,
+  Square,
 } from 'lucide-react';
 import type {
   CelebrationPhase,
+  MusicConfig,
+  MusicTrackId,
+  SeparateDateTimeParts,
   SiteContentConfig,
   TimezoneOffsetOption,
   WishItem,
@@ -22,12 +28,14 @@ import type {
 import {
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
+  MUSIC_TRACKS,
   formatIndonesianDateTime,
-  parseCustomDateTimeToMs,
+  parseSeparateDateTimeFields,
   sortWishesFeaturedFirst,
-  timestampToInputParts,
+  timestampToSeparateFields,
 } from '../shared/countdown';
 import { INDONESIA_REGIONS, formatLocationLabel } from '../data/indonesiaRegions';
+import { audioEngine } from '../utils/audioEngine';
 
 type AdminTab = 'waktu' | 'pesan' | 'teks';
 
@@ -40,11 +48,13 @@ interface AdminSettingsModalProps {
   phase: CelebrationPhase;
   wishes: WishItem[];
   siteContent: SiteContentConfig;
+  musicConfig: MusicConfig;
   onVerifyPin: (pin: string) => Promise<{ ok: boolean; error?: string }>;
   onLogout: () => void;
   onUpdateTargetTime: (targetTimeMs: number) => Promise<{ ok: boolean; error?: string }>;
   onTriggerNow: () => Promise<{ ok: boolean; error?: string }>;
   onResetDefault: () => Promise<{ ok: boolean; error?: string }>;
+  onUpdateMusic: (config: MusicConfig) => Promise<{ ok: boolean; error?: string }>;
   onEditWish: (
     id: string,
     payload: { name?: string; location?: string; message?: string; featured?: boolean }
@@ -72,11 +82,13 @@ export function AdminSettingsModal({
   phase,
   wishes,
   siteContent,
+  musicConfig,
   onVerifyPin,
   onLogout,
   onUpdateTargetTime,
   onTriggerNow,
   onResetDefault,
+  onUpdateMusic,
   onEditWish,
   onDeleteWish,
   onClearAllWishes,
@@ -88,10 +100,20 @@ export function AdminSettingsModal({
   const [pinError, setPinError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  // Schedule tab state
+  // Schedule tab state — separate numeric fields
   const [offset, setOffset] = useState<TimezoneOffsetOption>('+07:00');
-  const [dateValue, setDateValue] = useState('2027-01-01');
-  const [timeValue, setTimeValue] = useState('00:00:00');
+  const [timeFields, setTimeFields] = useState<SeparateDateTimeParts>({
+    day: '01',
+    month: '01',
+    year: '2027',
+    hour: '00',
+    minute: '00',
+    second: '00',
+  });
+
+  // Music selection state (below time controls)
+  const [draftMusic, setDraftMusic] = useState<MusicConfig>(musicConfig);
+  const [previewingId, setPreviewingId] = useState<MusicTrackId | null>(null);
 
   // Messages tab state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -110,21 +132,28 @@ export function AdminSettingsModal({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const parts = timestampToInputParts(targetTimeMs, offset);
-    setDateValue(parts.date);
-    setTimeValue(parts.time);
+    if (!isOpen) {
+      audioEngine.stopPreview();
+      setPreviewingId(null);
+      return;
+    }
+    setTimeFields(timestampToSeparateFields(targetTimeMs, offset));
     setDraftContent(siteContent);
+    setDraftMusic(musicConfig);
     setActionError(null);
     setActionSuccess(null);
     setConfirmClearAll(false);
     setEditingId(null);
-  }, [isOpen, targetTimeMs, offset, siteContent]);
+  }, [isOpen, targetTimeMs, offset, siteContent, musicConfig]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        audioEngine.stopPreview();
+        setPreviewingId(null);
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -163,13 +192,13 @@ export function AdminSettingsModal({
     e.preventDefault();
     setActionError(null);
     setActionSuccess(null);
-    const parsedMs = parseCustomDateTimeToMs(dateValue, timeValue, offset);
-    if (parsedMs === null) {
-      setActionError('Format tanggal atau jam tidak valid. Pastikan jam lengkap (JJ:MM:DD).');
+    const parsed = parseSeparateDateTimeFields(timeFields, offset);
+    if (!parsed.ok) {
+      setActionError(parsed.error);
       return;
     }
     setBusy(true);
-    const result = await onUpdateTargetTime(parsedMs);
+    const result = await onUpdateTargetTime(parsed.timestampMs);
     setBusy(false);
     if (!result.ok) {
       setActionError(result.error || 'Gagal menyimpan waktu ledakan.');
@@ -201,6 +230,8 @@ export function AdminSettingsModal({
       setActionError(result.error || 'Gagal memicu ledakan kembang api.');
       return;
     }
+    audioEngine.stopPreview();
+    setPreviewingId(null);
     onClose();
   };
 
@@ -214,11 +245,40 @@ export function AdminSettingsModal({
       setActionError(result.error || 'Gagal mengembalikan hitung mundur.');
       return;
     }
-    const parts = timestampToInputParts(DEFAULT_TARGET_MS, offset);
-    setDateValue(parts.date);
-    setTimeValue(parts.time);
+    setTimeFields(timestampToSeparateFields(DEFAULT_TARGET_MS, offset));
     showNotice('Hitung mundur dikembalikan ke 1 Januari 2027 pukul 00:00:00 WIB.');
   };
+
+  const handleTogglePreview = async (trackId: MusicTrackId) => {
+    const playing = await audioEngine.previewTrack(trackId);
+    setPreviewingId(playing ? trackId : null);
+  };
+
+  const handleSaveMusic = async () => {
+    setActionError(null);
+    setActionSuccess(null);
+    setBusy(true);
+    const result = await onUpdateMusic(draftMusic);
+    setBusy(false);
+    if (!result.ok) {
+      setActionError(result.error || 'Gagal menyimpan pengaturan lagu.');
+      return;
+    }
+    const selectedTitle =
+      MUSIC_TRACKS.find((t) => t.id === draftMusic.trackId)?.title || 'Fall From The Sky';
+    showNotice(
+      draftMusic.enabled
+        ? `Lagu "${selectedTitle}" diaktifkan & disinkronkan ke seluruh pengunjung.`
+        : 'Lagu latar dinonaktifkan (tanpa lagu) untuk seluruh pengunjung.'
+    );
+  };
+
+  const updateTimeField = (key: keyof SeparateDateTimeParts, raw: string, maxLen: number) => {
+    const digitsOnly = raw.replace(/\D/g, '').slice(0, maxLen);
+    setTimeFields((prev) => ({ ...prev, [key]: digitsOnly }));
+  };
+
+  const livePreviewParsed = parseSeparateDateTimeFields(timeFields, offset);
 
   const startEditWish = (wish: WishItem) => {
     setEditingId(wish.id);
@@ -522,36 +582,113 @@ export function AdminSettingsModal({
                     className="space-y-3.5 border-t border-slate-500/20 pt-4"
                   >
                     <h3 className="text-xs font-semibold tracking-wider text-[#e6c667] uppercase">
-                      Atur Tanggal & Waktu Bebas
+                      Atur Tanggal & Waktu (Ketik Terpisah)
                     </h3>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {/* Row 1: Tanggal / Bulan / Tahun */}
+                    <div className="grid grid-cols-3 gap-2.5">
                       <div>
-                        <label htmlFor="target-date" className="mb-1 block text-xs text-slate-300">
+                        <label htmlFor="target-day" className="mb-1 block text-xs text-slate-300">
                           Tanggal
                         </label>
                         <input
-                          id="target-date"
-                          type="date"
-                          value={dateValue}
-                          onChange={(e) => setDateValue(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-sm text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                          id="target-day"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="01"
+                          value={timeFields.day}
+                          onChange={(e) => updateTimeField('day', e.target.value, 2)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label htmlFor="target-time" className="mb-1 block text-xs text-slate-300">
-                          Jam : Menit : Detik
+                        <label htmlFor="target-month" className="mb-1 block text-xs text-slate-300">
+                          Bulan
                         </label>
                         <input
-                          id="target-time"
-                          type="time"
-                          step={1}
-                          value={timeValue}
-                          onChange={(e) => setTimeValue(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-sm text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                          id="target-month"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="01"
+                          value={timeFields.month}
+                          onChange={(e) => updateTimeField('month', e.target.value, 2)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="target-year" className="mb-1 block text-xs text-slate-300">
+                          Tahun
+                        </label>
+                        <input
+                          id="target-year"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="2027"
+                          value={timeFields.year}
+                          onChange={(e) => updateTimeField('year', e.target.value, 4)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
                         />
                       </div>
                     </div>
+
+                    {/* Row 2: Jam / Menit / Detik */}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div>
+                        <label htmlFor="target-hour" className="mb-1 block text-xs text-slate-300">
+                          Jam
+                        </label>
+                        <input
+                          id="target-hour"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="00"
+                          value={timeFields.hour}
+                          onChange={(e) => updateTimeField('hour', e.target.value, 2)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="target-minute" className="mb-1 block text-xs text-slate-300">
+                          Menit
+                        </label>
+                        <input
+                          id="target-minute"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="00"
+                          value={timeFields.minute}
+                          onChange={(e) => updateTimeField('minute', e.target.value, 2)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="target-second" className="mb-1 block text-xs text-slate-300">
+                          Detik
+                        </label>
+                        <input
+                          id="target-second"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="00"
+                          value={timeFields.second}
+                          onChange={(e) => updateTimeField('second', e.target.value, 2)}
+                          className="w-full min-h-[42px] rounded-xl border border-slate-400/25 bg-[#040714]/75 px-3 py-2 text-center text-sm font-medium text-slate-100 tabular-nums focus:border-[#f7e29a] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-400">
+                      {livePreviewParsed.ok ? (
+                        <>
+                          Pratinjau:{' '}
+                          <span className="tabular-nums text-[#f7e29a]">
+                            {formatIndonesianDateTime(livePreviewParsed.timestampMs, 'Asia/Jakarta')} WIB
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-amber-300">{livePreviewParsed.error}</span>
+                      )}
+                    </p>
 
                     <div>
                       <label htmlFor="target-timezone" className="mb-1 block text-xs text-slate-300">
@@ -607,6 +744,155 @@ export function AdminSettingsModal({
                       Simpan Waktu Ledakan
                     </button>
                   </form>
+
+                  {/* PILIHAN LAGU (tepat di bawah pengaturan waktu) */}
+                  <div className="space-y-3.5 border-t border-slate-500/20 pt-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Music2 className="h-4 w-4 text-[#f7e29a]" aria-hidden="true" />
+                        <h3 className="text-xs font-semibold tracking-wider text-[#e6c667] uppercase">
+                          Pilihan Lagu
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {draftMusic.enabled ? 'Aktif' : 'Tanpa Lagu'}
+                      </span>
+                    </div>
+
+                    {/* Tombol Pilih Lagu atau Tidak */}
+                    <div
+                      className="grid grid-cols-2 gap-2"
+                      role="group"
+                      aria-label="Aktifkan atau nonaktifkan lagu perayaan"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={draftMusic.enabled}
+                        onClick={() => setDraftMusic((prev) => ({ ...prev, enabled: true }))}
+                        className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                          draftMusic.enabled
+                            ? 'border-[#f7e29a]/70 bg-[#d4af37]/20 text-[#fff4d4] shadow-[0_0_16px_rgba(212,175,55,0.2)]'
+                            : 'border-slate-500/30 bg-[#040714]/55 text-slate-400 hover:border-slate-400/50 hover:text-slate-200'
+                        }`}
+                      >
+                        Pilih Lagu
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!draftMusic.enabled}
+                        onClick={() => {
+                          audioEngine.stopPreview();
+                          setPreviewingId(null);
+                          setDraftMusic((prev) => ({ ...prev, enabled: false }));
+                        }}
+                        className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                          !draftMusic.enabled
+                            ? 'border-[#f7e29a]/60 bg-slate-500/20 text-slate-100'
+                            : 'border-slate-500/30 bg-[#040714]/55 text-slate-400 hover:border-slate-400/50 hover:text-slate-200'
+                        }`}
+                      >
+                        Tidak (Tanpa Lagu)
+                      </button>
+                    </div>
+
+                    {draftMusic.enabled && (
+                      <div className="space-y-2">
+                        {MUSIC_TRACKS.map((track, index) => {
+                          const selected = draftMusic.trackId === track.id;
+                          const isPreviewing = previewingId === track.id;
+                          return (
+                            <div
+                              key={track.id}
+                              onClick={() =>
+                                setDraftMusic((prev) => ({ ...prev, trackId: track.id }))
+                              }
+                              role="radio"
+                              aria-checked={selected}
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setDraftMusic((prev) => ({ ...prev, trackId: track.id }));
+                                }
+                              }}
+                              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-[#f7e29a]/60 bg-[#d4af37]/12'
+                                  : 'border-slate-500/25 bg-[#040714]/55 hover:border-slate-400/45'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-[#fff4d4]">
+                                  {index + 1}. {track.title}
+                                </p>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300/85">
+                                  {track.subtitle}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleTogglePreview(track.id);
+                                }}
+                                aria-label={
+                                  isPreviewing
+                                    ? `Hentikan cuplikan ${track.title}`
+                                    : `Dengar cuplikan ${track.title}`
+                                }
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#d4af37]/45 bg-[#040714]/75 px-2.5 py-1.5 text-xs font-medium text-[#f7e29a] transition-colors hover:border-[#f7e29a] hover:bg-[#d4af37]/15 cursor-pointer"
+                              >
+                                {isPreviewing ? (
+                                  <>
+                                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                                    <span>Stop</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                                    <span>Dengar</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Soundback Perayaan preview info */}
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#d4af37]/25 bg-[#040714]/55 p-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[#f7e29a]">
+                          Soundback Perayaan (Otomatis saat BOOM)
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300/80">
+                          Sorak tepuk tangan, fanfare terompet megah, dan denting lonceng tahun baru menyertai ledakan.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewingId(null);
+                          void audioEngine.previewSoundback();
+                        }}
+                        aria-label="Uji soundback perayaan"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#d4af37]/40 bg-[#040714]/75 px-2.5 py-1.5 text-xs font-medium text-[#f7e29a] transition-colors hover:border-[#f7e29a] hover:bg-[#d4af37]/15 cursor-pointer"
+                      >
+                        <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                        <span>Uji</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleSaveMusic}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center rounded-xl border border-[#d4af37]/50 bg-[#d4af37]/18 px-4 py-2 text-sm font-semibold text-[#fff4d4] transition-all hover:border-[#f7e29a] hover:bg-[#d4af37]/28 active:scale-[0.985] disabled:opacity-60 cursor-pointer"
+                    >
+                      Simpan Pilihan Lagu
+                    </button>
+                  </div>
                 </div>
               )}
 

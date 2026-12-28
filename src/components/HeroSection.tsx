@@ -1,13 +1,24 @@
 import type { CSSProperties } from 'react';
 import { Volume2, VolumeX, ArrowDown } from 'lucide-react';
-import type { CelebrationPhase, CountdownParts, SiteContentConfig } from '../shared/types';
-import { calculateOrbIntensity, formatIndonesianDateTime, padTwo } from '../shared/countdown';
+import type {
+  CelebrationPhase,
+  CountdownParts,
+  MusicConfig,
+  SiteContentConfig,
+} from '../shared/types';
+import {
+  MUSIC_TRACKS,
+  calculateOrbIntensity,
+  formatIndonesianDateTime,
+  padTwo,
+} from '../shared/countdown';
 
 interface HeroSectionProps {
   phase: CelebrationPhase;
   countdown: CountdownParts;
   targetTimeMs: number;
   audioEnabled: boolean;
+  musicConfig: MusicConfig;
   onToggleAudio: () => void;
   tickPulseKey: number;
   siteContent: SiteContentConfig;
@@ -40,12 +51,15 @@ export function HeroSection({
   countdown,
   targetTimeMs,
   audioEnabled,
+  musicConfig,
   onToggleAudio,
   tickPulseKey,
   siteContent,
   boomKey,
 }: HeroSectionProps) {
   const isCelebrating = phase === 'finale' || phase === 'celebration';
+  const activeTrackTitle =
+    MUSIC_TRACKS.find((t) => t.id === musicConfig.trackId)?.title || 'Fall From The Sky';
   const leftUnits = [
     { key: 'days', value: padTwo(countdown.days), label: 'H', fullLabel: 'Hari' },
     { key: 'hours', value: padTwo(countdown.hours), label: 'J', fullLabel: 'Jam' },
@@ -313,12 +327,20 @@ export function HeroSection({
             {audioEnabled ? (
               <>
                 <Volume2 className="h-4 w-4 text-[#f7e29a]" aria-hidden="true" />
-                <span>Musik & Suara Aktif</span>
+                <span>
+                  {musicConfig.enabled
+                    ? `Aktif · ${activeTrackTitle}`
+                    : 'Efek Suara Aktif'}
+                </span>
               </>
             ) : (
               <>
                 <VolumeX className="h-4 w-4 text-[#e6c667]" aria-hidden="true" />
-                <span>Putar Musik Perayaan</span>
+                <span>
+                  {musicConfig.enabled
+                    ? `Putar: ${activeTrackTitle}`
+                    : 'Aktifkan Efek Suara'}
+                </span>
               </>
             )}
           </button>

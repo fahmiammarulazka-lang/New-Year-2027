@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_MUSIC_CONFIG,
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
@@ -8,9 +9,12 @@ import {
   determinePhase,
   getCountdownParts,
   parseCustomDateTimeToMs,
+  parseSeparateDateTimeFields,
   sortWishesFeaturedFirst,
   timestampToInputParts,
+  timestampToSeparateFields,
   upsertWishIdempotent,
+  validateMusicConfig,
   validateSiteContent,
   validateWishInput,
 } from './countdown';
@@ -134,4 +138,52 @@ test('parseCustomDateTimeToMs and timestampToInputParts roundtrip WIB accurately
   assert.equal(parts.date, '2027-01-01');
   assert.equal(parts.time, '00:00:00');
   assert.equal(parseCustomDateTimeToMs('invalid', '00:00:00', '+07:00'), null);
+});
+
+test('parseSeparateDateTimeFields validates ranges and calendar dates and roundtrips accurately', () => {
+  const res = parseSeparateDateTimeFields(
+    { day: '1', month: '1', year: '2027', hour: '0', minute: '0', second: '0' },
+    '+07:00'
+  );
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.timestampMs, Date.parse('2027-01-01T00:00:00+07:00'));
+    const roundtrip = timestampToSeparateFields(res.timestampMs, '+07:00');
+    assert.deepEqual(roundtrip, {
+      day: '01',
+      month: '01',
+      year: '2027',
+      hour: '00',
+      minute: '00',
+      second: '00',
+    });
+  }
+
+  assert.equal(
+    parseSeparateDateTimeFields(
+      { day: '30', month: '2', year: '2027', hour: '0', minute: '0', second: '0' },
+      '+07:00'
+    ).ok,
+    false
+  );
+  assert.equal(
+    parseSeparateDateTimeFields(
+      { day: '1', month: '1', year: '2027', hour: '25', minute: '0', second: '0' },
+      '+07:00'
+    ).ok,
+    false
+  );
+});
+
+test('validateMusicConfig validates enabled flag and keeps trackId safe', () => {
+  assert.equal(validateMusicConfig(null).ok, false);
+  assert.equal(validateMusicConfig({ enabled: 'yes' }).ok, false);
+
+  const disabled = validateMusicConfig({ enabled: false, trackId: 'fall_from_the_sky' });
+  assert.equal(disabled.ok, true);
+  assert.deepEqual(disabled.config, { enabled: false, trackId: 'fall_from_the_sky' });
+
+  const fallbackTrack = validateMusicConfig({ enabled: true, trackId: 'unknown_track' });
+  assert.equal(fallbackTrack.ok, true);
+  assert.deepEqual(fallbackTrack.config, DEFAULT_MUSIC_CONFIG);
 });
