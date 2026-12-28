@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_SITE_CONTENT,
+  DEFAULT_TARGET_MS,
+  FINALE_DURATION_MS,
+  calculateOrbIntensity,
+  determinePhase,
+  getCountdownParts,
+  parseCustomDateTimeToMs,
+  sortWishesFeaturedFirst,
+  timestampToInputParts,
+  upsertWishIdempotent,
+  validateSiteContent,
+  validateWishInput,
+} from './countdown';
+
+test('getCountdownParts breaks remaining time accurately into H/J/M/D', () => {
+  const target = Date.parse('2027-01-01T00:00:00Z');
+  const now = target - (2 * 86_400_000 + 3 * 3_600_000 + 14 * 60_000 + 5_000);
+  const parts = getCountdownParts(target, now);
+
+  assert.equal(parts.isComplete, false);
+  assert.equal(parts.days, 2);
+  assert.equal(parts.hours, 3);
+  assert.equal(parts.minutes, 14);
+  assert.equal(parts.seconds, 5);
+});
+
+test('getCountdownParts clamps to zero when target has passed', () => {
+  const target = DEFAULT_TARGET_MS;
+  const parts = getCountdownParts(target, target + 1000);
+
+  assert.equal(parts.isComplete, true);
+  assert.equal(parts.days, 0);
+  assert.equal(parts.hours, 0);
+  assert.equal(parts.minutes, 0);
+  assert.equal(parts.seconds, 0);
+});
+
+test('calculateOrbIntensity grows monotonically as countdown approaches zero', () => {
+  const far = calculateOrbIntensity(10 * 86_400_000);
+  const oneHour = calculateOrbIntensity(3_600_000);
+  const oneMinute = calculateOrbIntensity(60_000);
+  const tenSeconds = calculateOrbIntensity(10_000);
+  const twoSeconds = calculateOrbIntensity(2_000);
+  const zero = calculateOrbIntensity(0);
+
+  assert.ok(far < oneHour);
+  assert.ok(oneHour < oneMinute);
+  assert.ok(oneMinute < tenSeconds);
+  assert.ok(tenSeconds < twoSeconds);
+  assert.ok(twoSeconds < zero);
+  assert.equal(zero, 1);
+});
+
+test('determinePhase transitions from countdown -> finale -> celebration cleanly', () => {
+  const target = 1_000_000;
+  assert.equal(determinePhase(target - 1, target, null, FINALE_DURATION_MS), 'countdown');
+  assert.equal(determinePhase(target, target, null, FINALE_DURATION_MS), 'finale');
+  assert.equal(
+    determinePhase(target + FINALE_DURATION_MS - 10, target, null, FINALE_DURATION_MS),
+    'finale'
+  );
+  assert.equal(
+    determinePhase(target + FINALE_DURATION_MS, target, null, FINALE_DURATION_MS),
+    'celebration'
+  );
+});
+
+test('determinePhase honors manual accelerated finale start time', () => {
+  const futureTarget = 9_999_999_999;
+  const manualStart = 500_000;
+  assert.equal(determinePhase(500_000, futureTarget, manualStart, 10_000), 'finale');
+  assert.equal(determinePhase(510_001, futureTarget, manualStart, 10_000), 'celebration');
+});
+
+test('validateWishInput enforces name and message lengths and trims whitespace', () => {
+  assert.equal(validateWishInput('', 'Jakarta', 'Selamat!').ok, false);
+  assert.equal(validateWishInput('A', 'Jakarta', 'Selamat!').ok, false);
+  assert.equal(validateWishInput('Budi', 'Jakarta', 'Hi').ok, false);
+
+  const valid = validateWishInput('  Raka   Pratama ', '  Bandung  ', '  Semoga 2027 penuh berkah!  ');
+  assert.equal(valid.ok, true);
+  assert.deepEqual(valid.sanitized, {
+    name: 'Raka Pratama',
+    location: 'Bandung',
+    message: 'Semoga 2027 penuh berkah!',
+  });
+});
+
+test('upsertWishIdempotent updates existing ID cleanly and sortWishesFeaturedFirst pins featured wishes', () => {
+  const existing = [
+    { id: 'w1', name: 'Sari', message: 'Sehat selalu!', createdAtMs: 100 },
+  ];
+  const updated = upsertWishIdempotent(existing, {
+    id: 'w1',
+    name: 'Sari',
+    message: 'Sehat dan bahagia!',
+    createdAtMs: 100,
+    featured: true,
+  });
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].message, 'Sehat dan bahagia!');
+
+  const next = upsertWishIdempotent(updated, {
+    id: 'w2',
+    name: 'Adi',
+    message: 'Sukses bersama!',
+    createdAtMs: 200,
+  });
+  const sorted = sortWishesFeaturedFirst(next);
+  assert.equal(sorted[0].id, 'w1');
+  assert.equal(sorted[1].id, 'w2');
+});
+
+test('validateSiteContent enforces title length and falls back empty subtitles safely', () => {
+  assert.equal(validateSiteContent({ heroTitle: 'A', celebrationTitle: 'B', footerTitle: 'C' }).ok, false);
+  const okRes = validateSiteContent({
+    ...DEFAULT_SITE_CONTENT,
+    celebrationTitle: '  SELAMAT TAHUN BARU 2027!  ',
+    heroSubtitle: '',
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.content?.celebrationTitle, 'SELAMAT TAHUN BARU 2027!');
+  assert.equal(okRes.content?.heroSubtitle, DEFAULT_SITE_CONTENT.heroSubtitle);
+});
+
+test('parseCustomDateTimeToMs and timestampToInputParts roundtrip WIB accurately', () => {
+  const ms = parseCustomDateTimeToMs('2027-01-01', '00:00:00', '+07:00');
+  assert.equal(ms, Date.parse('2027-01-01T00:00:00+07:00'));
+
+  const parts = timestampToInputParts(ms!, '+07:00');
+  assert.equal(parts.date, '2027-01-01');
+  assert.equal(parts.time, '00:00:00');
+  assert.equal(parseCustomDateTimeToMs('invalid', '00:00:00', '+07:00'), null);
+});

@@ -1,0 +1,6 @@
+{
+  "name": "Gema Tahun Baru 2027",
+  "description": "Pengalaman perayaan Tahun Baru 2027 kosmik dengan hitung mundur waktu nyata tersinkron global, jumlah pengunjung langsung, dinding ucapan bersama, dan pertunjukan kembang api meriah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

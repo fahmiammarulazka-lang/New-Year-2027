@@ -1,0 +1,284 @@
+import type { CelebrationPhase, CountdownParts, SiteContentConfig, WishItem } from './types';
+
+export const DEFAULT_TARGET_ISO = '2027-01-01T00:00:00+07:00';
+export const DEFAULT_TARGET_MS = Date.parse(DEFAULT_TARGET_ISO);
+export const FINALE_DURATION_MS = 24_000;
+
+export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
+  heroTitle: 'Menyambut Tahun Baru 2027',
+  heroSubtitle:
+    'Satu langit kosmik, satu hitungan mundur bersama. Mari saksikan detik perayaan dan kirimkan doa terbaik dari seluruh penjuru bumi.',
+  celebrationTitle: 'SELAMAT TAHUN BARU 2027!',
+  celebrationMessage:
+    'Tirai malam telah berganti menjadi fajar penuh harapan. Semoga kedamaian, kesehatan, dan kebahagiaan senantiasa menyertai setiap langkah Anda di tahun yang baru.',
+  footerTitle: 'Doa & Harapan untuk Tahun 2027',
+  footerMessage:
+    'Semoga di tahun yang baru ini, setiap langkah dipenuhi kesehatan, setiap usaha diberkahi kemudahan, hati kita senantiasa diliputi ketenangan, dan kebaikan terus bertumbuh untuk keluarga, sahabat, serta seluruh penjuru dunia.',
+};
+
+/**
+ * Returns a normalized intensity value from 0.12 (distant countdown) up to 1.0 (imminent BOOM)
+ * so the central energy orb grows steadily larger and brighter as remaining time approaches zero.
+ */
+export function calculateOrbIntensity(totalMs: number): number {
+  if (!Number.isFinite(totalMs) || totalMs <= 0) {
+    return 1;
+  }
+
+  // Final 10 seconds: rapid dramatic surge from 0.72 -> 1.0
+  if (totalMs <= 10_000) {
+    return 0.72 + (1 - totalMs / 10_000) * 0.28;
+  }
+  // Final 60 seconds: bright energetic swell from 0.48 -> 0.72
+  if (totalMs <= 60_000) {
+    return 0.48 + (1 - (totalMs - 10_000) / 50_000) * 0.24;
+  }
+  // Final 1 hour: gentle buildup from 0.28 -> 0.48
+  if (totalMs <= 3_600_000) {
+    return 0.28 + (1 - (totalMs - 60_000) / 3_540_000) * 0.2;
+  }
+  // Final 7 days: calm awakening from 0.14 -> 0.28
+  const sevenDaysMs = 7 * 86_400_000;
+  if (totalMs <= sevenDaysMs) {
+    return 0.14 + (1 - (totalMs - 3_600_000) / (sevenDaysMs - 3_600_000)) * 0.14;
+  }
+  return 0.14;
+}
+
+export function validateSiteContent(raw: unknown): { ok: boolean; error?: string; content?: SiteContentConfig } {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof SiteContentConfig, unknown>>;
+  const heroTitle = typeof input.heroTitle === 'string' ? sanitizePlainText(input.heroTitle, 80) : '';
+  const heroSubtitle = typeof input.heroSubtitle === 'string' ? sanitizePlainText(input.heroSubtitle, 260) : '';
+  const celebrationTitle = typeof input.celebrationTitle === 'string' ? sanitizePlainText(input.celebrationTitle, 80) : '';
+  const celebrationMessage = typeof input.celebrationMessage === 'string' ? sanitizePlainText(input.celebrationMessage, 320) : '';
+  const footerTitle = typeof input.footerTitle === 'string' ? sanitizePlainText(input.footerTitle, 80) : '';
+  const footerMessage = typeof input.footerMessage === 'string' ? sanitizePlainText(input.footerMessage, 420) : '';
+
+  if (heroTitle.length < 3 || celebrationTitle.length < 3) {
+    return { ok: false, error: 'Judul utama dan judul perayaan minimal terdiri dari 3 karakter.' };
+  }
+  if (footerTitle.length < 2) {
+    return { ok: false, error: 'Judul footer minimal terdiri dari 2 karakter.' };
+  }
+
+  return {
+    ok: true,
+    content: {
+      heroTitle,
+      heroSubtitle: heroSubtitle || DEFAULT_SITE_CONTENT.heroSubtitle,
+      celebrationTitle,
+      celebrationMessage: celebrationMessage || DEFAULT_SITE_CONTENT.celebrationMessage,
+      footerTitle,
+      footerMessage: footerMessage || DEFAULT_SITE_CONTENT.footerMessage,
+    },
+  };
+}
+
+export function getCountdownParts(targetTimeMs: number, nowMs: number): CountdownParts {
+  const rawDiff = targetTimeMs - nowMs;
+  if (!Number.isFinite(rawDiff) || rawDiff <= 0) {
+    return {
+      totalMs: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      isComplete: true,
+    };
+  }
+
+  const totalSeconds = Math.ceil(rawDiff / 1000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return {
+    totalMs: rawDiff,
+    days,
+    hours,
+    minutes,
+    seconds,
+    isComplete: false,
+  };
+}
+
+export function determinePhase(
+  nowMs: number,
+  targetTimeMs: number,
+  finaleStartedAtMs: number | null,
+  finaleDurationMs: number = FINALE_DURATION_MS
+): CelebrationPhase {
+  if (finaleStartedAtMs !== null) {
+    if (nowMs < finaleStartedAtMs + finaleDurationMs) {
+      return 'finale';
+    }
+    return 'celebration';
+  }
+
+  if (nowMs < targetTimeMs) {
+    return 'countdown';
+  }
+
+  const elapsed = nowMs - targetTimeMs;
+  if (elapsed < finaleDurationMs) {
+    return 'finale';
+  }
+
+  return 'celebration';
+}
+
+export function padTwo(value: number): string {
+  return String(Math.max(0, Math.floor(value))).padStart(2, '0');
+}
+
+export function formatIndonesianDateTime(timestampMs: number, timeZone: string = 'Asia/Jakarta'): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone,
+    }).format(new Date(timestampMs));
+  } catch {
+    return new Date(timestampMs).toLocaleString('id-ID');
+  }
+}
+
+export function formatRelativeWishTime(createdAtMs: number, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((nowMs - createdAtMs) / 1000));
+  if (diffSec < 15) return 'Baru saja';
+  if (diffSec < 60) return `${diffSec} detik lalu`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} jam lalu`;
+  const diffDay = Math.floor(diffHour / 24);
+  return `${diffDay} hari lalu`;
+}
+
+export function sanitizePlainText(input: string, maxLength: number): string {
+  return input
+    .replace(/\u0000/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+export interface WishValidationResult {
+  ok: boolean;
+  error?: string;
+  sanitized?: {
+    name: string;
+    location: string;
+    message: string;
+  };
+}
+
+export function validateWishInput(
+  rawName: unknown,
+  rawLocation: unknown,
+  rawMessage: unknown
+): WishValidationResult {
+  const name = typeof rawName === 'string' ? sanitizePlainText(rawName, 50) : '';
+  const location = typeof rawLocation === 'string' ? sanitizePlainText(rawLocation, 40) : '';
+  const message = typeof rawMessage === 'string' ? sanitizePlainText(rawMessage, 320) : '';
+
+  if (name.length < 2) {
+    return { ok: false, error: 'Nama minimal terdiri dari 2 karakter.' };
+  }
+  if (message.length < 3) {
+    return { ok: false, error: 'Tuliskan ucapan atau harapan minimal 3 karakter.' };
+  }
+
+  return {
+    ok: true,
+    sanitized: {
+      name,
+      location,
+      message,
+    },
+  };
+}
+
+export function upsertWishIdempotent(list: WishItem[], incoming: WishItem, maxItems = 120): WishItem[] {
+  const existingIdx = list.findIndex((item) => item.id === incoming.id);
+  if (existingIdx !== -1) {
+    const next = [...list];
+    next[existingIdx] = incoming;
+    return next;
+  }
+  return [incoming, ...list].slice(0, maxItems);
+}
+
+export function sortWishesFeaturedFirst(list: WishItem[]): WishItem[] {
+  return [...list].sort((a, b) => {
+    const fa = a.featured ? 1 : 0;
+    const fb = b.featured ? 1 : 0;
+    if (fa !== fb) return fb - fa;
+    return b.createdAtMs - a.createdAtMs;
+  });
+}
+
+export function parseCustomDateTimeToMs(
+  dateStr: string,
+  timeStr: string,
+  offset: string
+): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return null;
+  }
+  if (!/^\d{2}:\d{2}(:\d{2})?$/.test(timeStr)) {
+    return null;
+  }
+  const normalizedTime = timeStr.length === 5 ? `${timeStr}:00` : timeStr;
+
+  if (offset === 'local') {
+    const localMs = Date.parse(`${dateStr}T${normalizedTime}`);
+    return Number.isFinite(localMs) ? localMs : null;
+  }
+
+  if (offset === 'Z' || /^[+-]\d{2}:\d{2}$/.test(offset)) {
+    const parsed = Date.parse(`${dateStr}T${normalizedTime}${offset}`);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+}
+
+export function timestampToInputParts(
+  timestampMs: number,
+  offset: string
+): { date: string; time: string } {
+  const safeMs = Number.isFinite(timestampMs) ? timestampMs : DEFAULT_TARGET_MS;
+  let shiftMinutes = 0;
+
+  if (offset === 'local') {
+    shiftMinutes = -new Date(safeMs).getTimezoneOffset();
+  } else if (offset === 'Z') {
+    shiftMinutes = 0;
+  } else {
+    const match = /^([+-])(\d{2}):(\d{2})$/.exec(offset);
+    if (match) {
+      const sign = match[1] === '-' ? -1 : 1;
+      shiftMinutes = sign * (Number(match[2]) * 60 + Number(match[3]));
+    }
+  }
+
+  const shifted = new Date(safeMs + shiftMinutes * 60_000);
+  const year = shifted.getUTCFullYear();
+  const month = padTwo(shifted.getUTCMonth() + 1);
+  const day = padTwo(shifted.getUTCDate());
+  const hour = padTwo(shifted.getUTCHours());
+  const minute = padTwo(shifted.getUTCMinutes());
+  const second = padTwo(shifted.getUTCSeconds());
+
+  return {
+    date: `${year}-${month}-${day}`,
+    time: `${hour}:${minute}:${second}`,
+  };
+}
