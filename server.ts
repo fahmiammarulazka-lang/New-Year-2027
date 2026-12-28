@@ -397,6 +397,19 @@ export function createApiApp(): express.Express {
 
   // Public wishes creation endpoint
   app.post('/api/wishes', (req: Request, res: Response) => {
+    const currentPhase = determinePhase(
+      Date.now(),
+      state.targetTimeMs,
+      state.finaleStartedAtMs,
+      FINALE_DURATION_MS
+    );
+    if (currentPhase !== 'countdown') {
+      res.status(403).json({
+        error: 'Pengiriman ucapan telah ditutup karena waktu perayaan telah tiba.',
+      });
+      return;
+    }
+
     const ip = getClientIp(req);
     if (isRateLimited(wishAttemptHistory, ip, 10, 60_000)) {
       res.status(429).json({

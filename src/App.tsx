@@ -7,6 +7,7 @@ import { GallerySection } from './components/GallerySection';
 import { WishesSection } from './components/WishesSection';
 import { AdminSettingsModal } from './components/AdminSettingsModal';
 import { Footer } from './components/Footer';
+import { TouchSparkOverlay } from './components/TouchSparkOverlay';
 import { audioEngine } from './utils/audioEngine';
 import {
   DEFAULT_MUSIC_CONFIG,
@@ -661,6 +662,9 @@ export default function App() {
           locationBusy={locationBusy}
           locationNotice={locationNotice}
           onRequestLocation={handleRequestLocation}
+          wishes={wishes}
+          serverNow={syncedNow}
+          finaleStartedAtMs={finaleStartedAtMs}
         />
 
         {isCelebrating ? (
@@ -715,6 +719,8 @@ export default function App() {
         onUpdateContent={handleUpdateContent}
         onResetContent={handleResetContent}
       />
+
+      <TouchSparkOverlay isCelebrating={isCelebrating} />
     </div>
   );
 }

@@ -12,6 +12,42 @@ import type {
 export const DEFAULT_TARGET_ISO = '2027-01-01T00:00:00+07:00';
 export const DEFAULT_TARGET_MS = Date.parse(DEFAULT_TARGET_ISO);
 export const FINALE_DURATION_MS = 24_000;
+export const WISH_SPOTLIGHT_INTERVAL_MS = 30_000;
+
+export interface SpotlightWishState {
+  index: number;
+  nextIndex: number;
+  remainingSeconds: number;
+  progressRatio: number;
+  hasMultiple: boolean;
+}
+
+export function getSpotlightWishRotation(
+  totalWishes: number,
+  startedAtMs: number,
+  nowMs: number,
+  intervalMs: number = WISH_SPOTLIGHT_INTERVAL_MS
+): SpotlightWishState | null {
+  if (!Number.isInteger(totalWishes) || totalWishes <= 0) {
+    return null;
+  }
+  const safeInterval = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : WISH_SPOTLIGHT_INTERVAL_MS;
+  const elapsedMs = Math.max(0, nowMs - startedAtMs);
+  const index = Math.floor(elapsedMs / safeInterval) % totalWishes;
+  const nextIndex = (index + 1) % totalWishes;
+  const msIntoSlot = elapsedMs % safeInterval;
+  const remainingMs = safeInterval - msIntoSlot;
+  const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+  const progressRatio = Math.min(1, Math.max(0, remainingMs / safeInterval));
+
+  return {
+    index,
+    nextIndex,
+    remainingSeconds,
+    progressRatio,
+    hasMultiple: totalWishes > 1,
+  };
+}
 
 export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   heroTitle: 'Menyambut Tahun Baru 2027',
@@ -69,31 +105,31 @@ export function validateMusicConfig(raw: unknown): {
 
 /**
  * Returns a normalized intensity value from 0.12 (distant countdown) up to 1.0 (imminent BOOM)
- * so the central energy orb grows steadily larger and brighter as remaining time approaches zero.
+ * with a dramatic expansion surge beginning right at the 1-minute (60s) mark.
  */
 export function calculateOrbIntensity(totalMs: number): number {
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
     return 1;
   }
 
-  // Final 10 seconds: rapid dramatic surge from 0.72 -> 1.0
+  // Final 10 seconds: explosive supernova surge from 0.80 -> 1.0
   if (totalMs <= 10_000) {
-    return 0.72 + (1 - totalMs / 10_000) * 0.28;
+    return 0.8 + (1 - totalMs / 10_000) * 0.2;
   }
-  // Final 60 seconds: bright energetic swell from 0.48 -> 0.72
+  // Final 1 minute (60s -> 10s): unmistakable dramatic growth from 0.42 -> 0.80
   if (totalMs <= 60_000) {
-    return 0.48 + (1 - (totalMs - 10_000) / 50_000) * 0.24;
+    return 0.42 + (1 - (totalMs - 10_000) / 50_000) * 0.38;
   }
-  // Final 1 hour: gentle buildup from 0.28 -> 0.48
+  // Final 1 hour: calm buildup from 0.25 -> 0.42
   if (totalMs <= 3_600_000) {
-    return 0.28 + (1 - (totalMs - 60_000) / 3_540_000) * 0.2;
+    return 0.25 + (1 - (totalMs - 60_000) / 3_540_000) * 0.17;
   }
-  // Final 7 days: calm awakening from 0.14 -> 0.28
+  // Final 7 days: gentle awakening from 0.12 -> 0.25
   const sevenDaysMs = 7 * 86_400_000;
   if (totalMs <= sevenDaysMs) {
-    return 0.14 + (1 - (totalMs - 3_600_000) / (sevenDaysMs - 3_600_000)) * 0.14;
+    return 0.12 + (1 - (totalMs - 3_600_000) / (sevenDaysMs - 3_600_000)) * 0.13;
   }
-  return 0.14;
+  return 0.12;
 }
 
 export function validateSiteContent(raw: unknown): { ok: boolean; error?: string; content?: SiteContentConfig } {

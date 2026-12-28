@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Send, CheckCircle2, Trash2, Pin } from 'lucide-react';
+import { Send, CheckCircle2, Trash2, Pin, Lock, ArrowUp } from 'lucide-react';
 import type { CelebrationPhase, WishItem } from '../shared/types';
 import { formatRelativeWishTime, sortWishesFeaturedFirst } from '../shared/countdown';
 import { INDONESIA_REGIONS, formatLocationLabel } from '../data/indonesiaRegions';
@@ -110,7 +110,31 @@ export function WishesSection({
       </div>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
-        {/* Form column */}
+        {/* Form column (closes automatically when countdown reaches zero) */}
+        {isCelebrating ? (
+          <div
+            data-testid="wishes-closed-notice"
+            className="rounded-2xl border border-[#f7e29a]/40 bg-[#0a1026]/78 p-6 shadow-[0_18px_48px_rgba(4,7,20,0.62)] backdrop-blur-md sm:p-8 lg:col-span-5"
+          >
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-[#f7e29a]/45 bg-[#d4af37]/15 text-[#f7e29a]">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h3 className="font-display mb-2 text-lg font-semibold text-[#f8e7b2]">
+              Pengiriman Pesan Telah Ditutup
+            </h3>
+            <p className="text-sm leading-relaxed text-slate-300/90">
+              Waktu hitung mundur telah habis dan perayaan Tahun Baru 2027 sudah dimulai. Seluruh ucapan yang telah masuk kini ditampilkan secara bergantian di layar utama atas selama{' '}
+              <strong className="font-semibold text-[#f7e29a]">30 detik</strong> untuk setiap pesan.
+            </p>
+            <a
+              href="#beranda"
+              className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#f7e29a]/50 bg-[#d4af37]/18 px-5 py-2.5 text-sm font-medium text-[#fff4d4] transition-colors hover:border-[#fff6d1] hover:bg-[#d4af37]/28"
+            >
+              <ArrowUp className="h-4 w-4 text-[#f7e29a]" aria-hidden="true" />
+              <span>Lihat Pratinjau di Layar Utama</span>
+            </a>
+          </div>
+        ) : (
         <form
           onSubmit={handleSubmit}
           noValidate
@@ -248,6 +272,7 @@ export function WishesSection({
             </button>
           </div>
         </form>
+        )}
 
         {/* Live wishes feed column */}
         <div className="lg:col-span-7">

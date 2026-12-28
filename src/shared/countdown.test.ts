@@ -5,9 +5,11 @@ import {
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
+  WISH_SPOTLIGHT_INTERVAL_MS,
   calculateOrbIntensity,
   determinePhase,
   getCountdownParts,
+  getSpotlightWishRotation,
   parseCustomDateTimeToMs,
   parseSeparateDateTimeFields,
   sortWishesFeaturedFirst,
@@ -186,4 +188,36 @@ test('validateMusicConfig validates enabled flag and keeps trackId safe', () => 
   const fallbackTrack = validateMusicConfig({ enabled: true, trackId: 'unknown_track' });
   assert.equal(fallbackTrack.ok, true);
   assert.deepEqual(fallbackTrack.config, DEFAULT_MUSIC_CONFIG);
+});
+
+test('getSpotlightWishRotation cycles through all wishes every 30 seconds and loops', () => {
+  assert.equal(getSpotlightWishRotation(0, 1000, 5000), null);
+
+  const start = 100_000;
+  const first = getSpotlightWishRotation(3, start, start);
+  assert.deepEqual(first, {
+    index: 0,
+    nextIndex: 1,
+    remainingSeconds: 30,
+    progressRatio: 1,
+    hasMultiple: true,
+  });
+
+  const midFirst = getSpotlightWishRotation(3, start, start + 12_000);
+  assert.equal(midFirst?.index, 0);
+  assert.equal(midFirst?.remainingSeconds, 18);
+
+  const second = getSpotlightWishRotation(3, start, start + WISH_SPOTLIGHT_INTERVAL_MS);
+  assert.equal(second?.index, 1);
+  assert.equal(second?.nextIndex, 2);
+  assert.equal(second?.remainingSeconds, 30);
+
+  const looped = getSpotlightWishRotation(3, start, start + WISH_SPOTLIGHT_INTERVAL_MS * 3 + 1_000);
+  assert.equal(looped?.index, 0);
+  assert.equal(looped?.remainingSeconds, 29);
+
+  const single = getSpotlightWishRotation(1, start, start + 5_000);
+  assert.equal(single?.hasMultiple, false);
+  assert.equal(single?.index, 0);
+  assert.equal(single?.nextIndex, 0);
 });

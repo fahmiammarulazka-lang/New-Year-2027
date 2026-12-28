@@ -164,6 +164,7 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
     let flashes: FlashGlow[] = [];
     let bolts: LightningBolt[] = [];
     let shockwaves: ShockwaveRing[] = [];
+    const pendingTimeouts: number[] = [];
 
     const addParticle = (p: Particle) => {
       if (particles.length >= MAX_PARTICLES) {
@@ -434,6 +435,23 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
           twinkle: true,
         });
       }
+
+      // Immediate double-layered gold & magenta flanking bursts + celebratory star volley
+      explodeAt(width * 0.24, height * 0.32, 'ring', 1.25);
+      explodeAt(width * 0.76, height * 0.32, 'ring', 1.25);
+      const t1 = window.setTimeout(() => {
+        if (phaseRef.current !== 'finale') return;
+        explodeAt(width * 0.18, height * 0.26, 'star', 1.3);
+        explodeAt(width * 0.82, height * 0.26, 'star', 1.3);
+        launchRocket('flower');
+      }, 360);
+      const t2 = window.setTimeout(() => {
+        if (phaseRef.current !== 'finale') return;
+        explodeAt(width * 0.5, height * 0.22, 'heart', 1.35);
+        launchRocket('spiral');
+        launchRocket('ring');
+      }, 780);
+      pendingTimeouts.push(t1, t2);
     };
     spawnSupernovaRef.current = spawnSupernova;
 
@@ -695,6 +713,7 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      pendingTimeouts.forEach((id) => window.clearTimeout(id));
     };
   }, []);
 
