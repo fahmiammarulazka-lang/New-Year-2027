@@ -392,6 +392,12 @@ export default function App() {
     location: string;
     message: string;
   }): Promise<{ ok: boolean; error?: string }> => {
+    if (phase !== 'countdown' || countdown.isComplete) {
+      return {
+        ok: false,
+        error: 'Tulis harapan sudah ditutup karena waktu perayaan telah habis.',
+      };
+    }
     try {
       const response = await fetch('/api/wishes', {
         method: 'POST',
@@ -673,6 +679,7 @@ export default function App() {
               wishes={wishes}
               serverNow={syncedNow}
               phase={phase}
+              isClosed={true}
               adminToken={adminToken}
               onSubmitWish={handleSubmitWish}
               onDeleteWish={handleDeleteWish}
@@ -686,6 +693,7 @@ export default function App() {
               wishes={wishes}
               serverNow={syncedNow}
               phase={phase}
+              isClosed={countdown.isComplete}
               adminToken={adminToken}
               onSubmitWish={handleSubmitWish}
               onDeleteWish={handleDeleteWish}

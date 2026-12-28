@@ -8,6 +8,7 @@ interface WishesSectionProps {
   wishes: WishItem[];
   serverNow: number;
   phase: CelebrationPhase;
+  isClosed?: boolean;
   adminToken: string | null;
   onSubmitWish: (payload: {
     name: string;
@@ -21,6 +22,7 @@ export function WishesSection({
   wishes,
   serverNow,
   phase,
+  isClosed = false,
   adminToken,
   onSubmitWish,
   onDeleteWish,
@@ -34,6 +36,7 @@ export function WishesSection({
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
   const isCelebrating = phase === 'finale' || phase === 'celebration';
+  const wishesClosed = Boolean(isClosed || isCelebrating);
   const sortedWishes = sortWishesFeaturedFirst(wishes);
   const availableRegencies =
     INDONESIA_REGIONS.find((entry) => entry.province === province)?.regencies ?? [];
@@ -47,6 +50,11 @@ export function WishesSection({
     e.preventDefault();
     setError(null);
     setSubmittedNotice(false);
+
+    if (wishesClosed) {
+      setError('Tulis harapan sudah ditutup karena waktu perayaan telah habis.');
+      return;
+    }
 
     const trimmedName = name.trim();
     const trimmedMessage = message.trim();
@@ -111,7 +119,7 @@ export function WishesSection({
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
         {/* Form column (closes automatically when countdown reaches zero) */}
-        {isCelebrating ? (
+        {wishesClosed ? (
           <div
             data-testid="wishes-closed-notice"
             className="rounded-2xl border border-[#f7e29a]/40 bg-[#0a1026]/78 p-6 shadow-[0_18px_48px_rgba(4,7,20,0.62)] backdrop-blur-md sm:p-8 lg:col-span-5"
@@ -120,10 +128,10 @@ export function WishesSection({
               <Lock className="h-5 w-5" aria-hidden="true" />
             </div>
             <h3 className="font-display mb-2 text-lg font-semibold text-[#f8e7b2]">
-              Pengiriman Pesan Telah Ditutup
+              Tulis Harapan Sudah Ditutup
             </h3>
             <p className="text-sm leading-relaxed text-slate-300/90">
-              Waktu hitung mundur telah habis dan perayaan Tahun Baru 2027 sudah dimulai. Seluruh ucapan yang telah masuk kini ditampilkan secara bergantian di layar utama atas selama{' '}
+              Waktu hitung mundur telah habis, sehingga Anda tidak dapat membuat harapan baru lagi. Seluruh ucapan yang telah masuk kini ditampilkan secara bergantian di layar utama atas selama{' '}
               <strong className="font-semibold text-[#f7e29a]">30 detik</strong> untuk setiap pesan.
             </p>
             <a
@@ -279,10 +287,12 @@ export function WishesSection({
           {sortedWishes.length === 0 ? (
             <div className="rounded-2xl border border-[#d4af37]/25 bg-[#0a1026]/55 px-6 py-16 text-center">
               <p className="font-display text-lg font-medium text-[#f7e29a]">
-                Dinding Harapan Masih Kosong
+                {wishesClosed ? 'Tidak Ada Harapan yang Masuk' : 'Dinding Harapan Masih Kosong'}
               </p>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-300/80">
-                Belum ada pesan yang masuk. Jadilah pengunjung pertama yang mengirimkan doa dan harapan menyambut Tahun Baru 2027.
+                {wishesClosed
+                  ? 'Pengiriman harapan telah ditutup karena waktu hitung mundur sudah habis.'
+                  : 'Belum ada pesan yang masuk. Jadilah pengunjung pertama yang mengirimkan doa dan harapan menyambut Tahun Baru 2027.'}
               </p>
             </div>
           ) : (
