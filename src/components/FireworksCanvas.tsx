@@ -376,49 +376,19 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
       const cy = height * 0.45;
       audioEngine.playSupernovaBoom();
 
-      shockwaves.push(
-        {
-          x: cx,
-          y: cy,
-          radius: 18,
-          maxRadius: Math.hypot(width, height) * 0.65,
-          alpha: 1,
-          color: '#fff6d1',
-          lineWidth: 10,
-        },
-        {
-          x: cx,
-          y: cy,
-          radius: 8,
-          maxRadius: Math.hypot(width, height) * 0.52,
-          alpha: 0.9,
-          color: '#f7e29a',
-          lineWidth: 5,
-        },
-        {
-          x: cx,
-          y: cy,
-          radius: 2,
-          maxRadius: Math.hypot(width, height) * 0.42,
-          alpha: 0.78,
-          color: '#f472b6',
-          lineWidth: 3.5,
-        }
-      );
-
       flashes.push({
         x: cx,
         y: cy,
-        radius: Math.max(width, height) * 0.55,
+        radius: Math.max(width, height) * 0.58,
         color: '#fff4c2',
-        alpha: 0.85,
+        alpha: 0.88,
       });
 
       // Massive 360-degree golden supernova spark burst radiating straight out of the center orb!
       const supernovaColors = ['#fff9e6', '#f7e29a', '#d4af37', '#f472b6', '#67e8f9', '#c084fc'];
-      for (let i = 0; i < 240; i++) {
-        const angle = (i / 240) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-        const speed = 180 + Math.random() * 520;
+      for (let i = 0; i < 320; i++) {
+        const angle = (i / 320) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+        const speed = 150 + Math.random() * 580;
         addParticle({
           x: cx,
           y: cy,
@@ -428,30 +398,40 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
           vy: Math.sin(angle) * speed,
           color: supernovaColors[i % supernovaColors.length],
           alpha: 1,
-          decay: 0.36 + Math.random() * 0.32,
-          size: 2.2 + Math.random() * 2.8,
-          gravity: 85,
+          decay: 0.32 + Math.random() * 0.32,
+          size: 2.2 + Math.random() * 3.0,
+          gravity: 88,
           drag: 0.968,
           twinkle: true,
         });
       }
 
-      // Immediate double-layered gold & magenta flanking bursts + celebratory star volley
-      explodeAt(width * 0.24, height * 0.32, 'ring', 1.25);
-      explodeAt(width * 0.76, height * 0.32, 'ring', 1.25);
+      // Grand multi-wave celebratory firework volleys right after BOOM
+      explodeAt(width * 0.22, height * 0.3, 'star', 1.35);
+      explodeAt(width * 0.78, height * 0.3, 'star', 1.35);
+      explodeAt(width * 0.5, height * 0.24, 'flower', 1.45);
       const t1 = window.setTimeout(() => {
         if (phaseRef.current !== 'finale') return;
-        explodeAt(width * 0.18, height * 0.26, 'star', 1.3);
-        explodeAt(width * 0.82, height * 0.26, 'star', 1.3);
+        explodeAt(width * 0.16, height * 0.25, 'heart', 1.32);
+        explodeAt(width * 0.84, height * 0.25, 'heart', 1.32);
         launchRocket('flower');
-      }, 360);
+        launchRocket('star');
+      }, 320);
       const t2 = window.setTimeout(() => {
         if (phaseRef.current !== 'finale') return;
-        explodeAt(width * 0.5, height * 0.22, 'heart', 1.35);
-        launchRocket('spiral');
+        explodeAt(width * 0.36, height * 0.22, 'spiral', 1.35);
+        explodeAt(width * 0.64, height * 0.22, 'spiral', 1.35);
         launchRocket('ring');
-      }, 780);
-      pendingTimeouts.push(t1, t2);
+        launchRocket('flower');
+        launchRocket('heart');
+      }, 680);
+      const t3 = window.setTimeout(() => {
+        if (phaseRef.current !== 'finale') return;
+        explodeAt(width * 0.5, height * 0.2, 'star', 1.55);
+        explodeAt(width * 0.25, height * 0.34, 'sphere', 1.3);
+        explodeAt(width * 0.75, height * 0.34, 'sphere', 1.3);
+      }, 1120);
+      pendingTimeouts.push(t1, t2, t3);
     };
     spawnSupernovaRef.current = spawnSupernova;
 

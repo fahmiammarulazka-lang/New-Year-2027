@@ -106,6 +106,22 @@ const LUXURY_CONFETTI: Array<{
   { left: '39%', w: 6, h: 19, color: '#e2e8f0', dur: '7.3s', delay: '4.6s', sway: '-24px', rot: '620deg' },
   { left: '63%', w: 8, h: 14, color: '#f7e29a', dur: '6.4s', delay: '4.2s', sway: '30px', rot: '520deg' },
   { left: '84%', w: 6, h: 18, color: '#f472b6', dur: '7.1s', delay: '4.8s', sway: '-28px', rot: '580deg' },
+  { left: '5%', w: 7, h: 24, color: '#fff6d1', dur: '8.5s', delay: '1.3s', sway: '38px', rot: '640deg' },
+  { left: '12%', w: 9, h: 9, color: '#38bdf8', dur: '6.1s', delay: '2.7s', sway: '-30px', rot: '420deg', round: true },
+  { left: '18%', w: 6, h: 22, color: '#f7e29a', dur: '7.9s', delay: '0.6s', sway: '42px', rot: '700deg' },
+  { left: '24%', w: 8, h: 14, color: '#fb7185', dur: '6.8s', delay: '3.5s', sway: '-28px', rot: '520deg' },
+  { left: '29%', w: 7, h: 7, color: '#fde047', dur: '5.8s', delay: '1.4s', sway: '24px', rot: '480deg', round: true },
+  { left: '34%', w: 6, h: 24, color: '#d4af37', dur: '8.3s', delay: '2.2s', sway: '-36px', rot: '660deg' },
+  { left: '43%', w: 8, h: 12, color: '#c084fc', dur: '6.6s', delay: '0.8s', sway: '34px', rot: '500deg' },
+  { left: '48%', w: 7, h: 7, color: '#fff6d1', dur: '5.9s', delay: '3.2s', sway: '-20px', rot: '400deg', round: true },
+  { left: '53%', w: 6, h: 24, color: '#f472b6', dur: '8.0s', delay: '1.9s', sway: '28px', rot: '680deg' },
+  { left: '59%', w: 9, h: 14, color: '#f7e29a', dur: '7.2s', delay: '2.8s', sway: '-32px', rot: '540deg' },
+  { left: '68%', w: 8, h: 8, color: '#67e8f9', dur: '6.0s', delay: '0.9s', sway: '26px', rot: '440deg', round: true },
+  { left: '73%', w: 6, h: 22, color: '#e2e8f0', dur: '8.1s', delay: '3.9s', sway: '-40px', rot: '720deg' },
+  { left: '79%', w: 9, h: 11, color: '#fb7185', dur: '6.7s', delay: '1.6s', sway: '30px', rot: '520deg' },
+  { left: '88%', w: 6, h: 24, color: '#fff6d1', dur: '7.6s', delay: '0.4s', sway: '-34px', rot: '620deg' },
+  { left: '93%', w: 8, h: 8, color: '#f7e29a', dur: '6.2s', delay: '2.3s', sway: '22px', rot: '460deg', round: true },
+  { left: '97%', w: 7, h: 18, color: '#38bdf8', dur: '7.5s', delay: '3.6s', sway: '-28px', rot: '600deg' },
 ];
 
 const LUXURY_BALLOONS: Array<{
@@ -177,6 +193,26 @@ const LUXURY_BALLOONS: Array<{
     dur: '6.9s',
     delay: '2.0s',
     sway: '-14px',
+  },
+  {
+    posClass: 'left-[10%] top-[22%] hidden xl:block',
+    bodyTop: '#ffffff',
+    bodyMid: '#f7e29a',
+    bodyBot: '#b45309',
+    size: 52,
+    dur: '7.1s',
+    delay: '0.6s',
+    sway: '9px',
+  },
+  {
+    posClass: 'right-[10%] top-[24%] hidden xl:block',
+    bodyTop: '#fdf2f8',
+    bodyMid: '#f472b6',
+    bodyBot: '#9d174d',
+    size: 50,
+    dur: '7.6s',
+    delay: '1.5s',
+    sway: '-9px',
   },
 ];
 
@@ -410,7 +446,7 @@ export function HeroSection({
       id="beranda"
       className="relative z-10 flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pt-24 pb-20 text-center sm:px-8"
     >
-      {/* Multi-ring supernova screen flash + expanding shockwaves on exact BOOM moment */}
+      {/* Soft fading golden radial flash on exact BOOM moment (no thick CSS rings) */}
       {phase === 'finale' && (
         <div
           key={`boom-overlay-${boomKey}`}
@@ -421,37 +457,72 @@ export function HeroSection({
             className="animate-boom-flash absolute inset-0"
             style={{
               background:
-                'radial-gradient(circle at 50% 45%, rgba(255,252,232,0.96) 0%, rgba(247,226,154,0.58) 28%, rgba(244,114,182,0.28) 54%, rgba(168,85,247,0.14) 74%, rgba(4,7,20,0) 88%)',
-            }}
-          />
-          <div
-            className="animate-shockwave absolute left-1/2 top-[45%] h-40 w-40 rounded-full border-4 border-[#fff6d1]"
-            style={{ boxShadow: '0 0 48px 10px rgba(247,226,154,0.9)' }}
-          />
-          <div
-            className="animate-shockwave-outer absolute left-1/2 top-[45%] h-36 w-36 rounded-full border-[3px] border-[#f472b6]"
-            style={{
-              animationDelay: '130ms',
-              boxShadow: '0 0 36px 8px rgba(244,114,182,0.72)',
-            }}
-          />
-          <div
-            className="animate-shockwave-outer absolute left-1/2 top-[45%] h-32 w-32 rounded-full border-2 border-[#f7e29a]"
-            style={{
-              animationDelay: '260ms',
-              boxShadow: '0 0 32px 6px rgba(255,246,209,0.78)',
+                'radial-gradient(circle at 50% 45%, rgba(255,252,232,0.78) 0%, rgba(247,226,154,0.42) 30%, rgba(244,114,182,0.18) 58%, rgba(4,7,20,0) 84%)',
             }}
           />
         </div>
       )}
 
-      {/* Rich luxury celebration props layer: fluttering metallic foil confetti & floating balloons */}
+      {/* Rich luxury celebration props layer: golden bunting garland, fairy lights, metallic foil confetti & floating balloons */}
       {isCelebrating && (
         <div
           data-testid="celebration-props"
           className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
           aria-hidden="true"
         >
+          {/* Draped golden pennant bunting & twinkling fairy lights across upper edges */}
+          <svg
+            viewBox="0 0 1440 160"
+            preserveAspectRatio="none"
+            className="absolute inset-x-0 top-12 hidden h-28 w-full opacity-90 sm:block"
+          >
+            <defs>
+              <linearGradient id="buntingGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fff7d6" />
+                <stop offset="50%" stopColor="#f7e29a" />
+                <stop offset="100%" stopColor="#b88928" />
+              </linearGradient>
+              <linearGradient id="buntingRose" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ffe4e6" />
+                <stop offset="55%" stopColor="#f472b6" />
+                <stop offset="100%" stopColor="#9d174d" />
+              </linearGradient>
+              <linearGradient id="buntingViolet" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#f3e8ff" />
+                <stop offset="55%" stopColor="#c084fc" />
+                <stop offset="100%" stopColor="#6b21a8" />
+              </linearGradient>
+            </defs>
+            {/* Left festive curved swag */}
+            <path d="M-10 18 Q 220 112 520 12" stroke="rgba(247,226,154,0.65)" strokeWidth="2" fill="none" />
+            <polygon points="35,34 65,45 41,78" fill="url(#buntingGold)" />
+            <polygon points="95,50 127,57 104,92" fill="url(#buntingRose)" />
+            <polygon points="158,61 190,64 170,101" fill="url(#buntingGold)" />
+            <polygon points="222,66 254,66 238,104" fill="url(#buntingViolet)" />
+            <polygon points="286,62 318,58 306,96" fill="url(#buntingGold)" />
+            <polygon points="350,51 382,44 373,83" fill="url(#buntingRose)" />
+            <polygon points="415,36 445,27 440,65" fill="url(#buntingGold)" />
+            {/* Fairy light beads along left cord */}
+            <circle cx="65" cy="45" r="3.2" fill="#fff9e6" />
+            <circle cx="190" cy="64" r="3.2" fill="#fff9e6" />
+            <circle cx="318" cy="58" r="3.2" fill="#fff9e6" />
+            <circle cx="445" cy="27" r="3.2" fill="#fff9e6" />
+            {/* Right festive curved swag */}
+            <path d="M920 12 Q 1220 112 1450 18" stroke="rgba(247,226,154,0.65)" strokeWidth="2" fill="none" />
+            <polygon points="995,27 1025,36 1000,65" fill="url(#buntingGold)" />
+            <polygon points="1058,44 1090,51 1067,83" fill="url(#buntingRose)" />
+            <polygon points="1122,58 1154,62 1134,96" fill="url(#buntingGold)" />
+            <polygon points="1186,66 1218,66 1202,104" fill="url(#buntingViolet)" />
+            <polygon points="1250,64 1282,61 1270,101" fill="url(#buntingGold)" />
+            <polygon points="1313,57 1345,50 1336,92" fill="url(#buntingRose)" />
+            <polygon points="1375,45 1405,34 1399,78" fill="url(#buntingGold)" />
+            {/* Fairy light beads along right cord */}
+            <circle cx="995" cy="27" r="3.2" fill="#fff9e6" />
+            <circle cx="1122" cy="58" r="3.2" fill="#fff9e6" />
+            <circle cx="1250" cy="64" r="3.2" fill="#fff9e6" />
+            <circle cx="1375" cy="45" r="3.2" fill="#fff9e6" />
+          </svg>
+
           {/* Falling metallic foil confetti & streamers */}
           {LUXURY_CONFETTI.map((cf, idx) => (
             <span

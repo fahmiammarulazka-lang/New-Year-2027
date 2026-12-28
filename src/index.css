@@ -218,24 +218,7 @@
   animation: orbCorePulse var(--orb-pulse-dur, 2.6s) ease-in-out infinite;
 }
 
-/* Supernova shockwave rings expanding from center when timer hits zero (BOOM!) */
-@keyframes shockwaveRing {
-  0% {
-    transform: translate(-50%, -50%) scale(0.08);
-    opacity: 1;
-  }
-  70% {
-    opacity: 0.65;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(6.5);
-    opacity: 0;
-  }
-}
-
-.animate-shockwave {
-  animation: shockwaveRing 1.35s cubic-bezier(0.12, 0.78, 0.25, 1) forwards;
-}
+/* Soft full-screen radial flash on BOOM */
 
 @keyframes boomScreenFlash {
   0% {
@@ -295,24 +278,7 @@
   animation: orbSpinReverse 5.2s linear infinite;
 }
 
-/* Delayed expanding shockwave rings for multi-layered BOOM */
-@keyframes shockwaveRingOuter {
-  0% {
-    transform: translate(-50%, -50%) scale(0.06);
-    opacity: 0.95;
-  }
-  70% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(8.2);
-    opacity: 0;
-  }
-}
-
-.animate-shockwave-outer {
-  animation: shockwaveRingOuter 1.75s cubic-bezier(0.12, 0.78, 0.25, 1) forwards;
-}
+/* Delayed ring classes removed for clean cosmic fireworks explosion */
 
 /* Explosive title entrance when countdown hits zero */
 @keyframes boomTitleReveal {
@@ -427,9 +393,7 @@
   .animate-confetti-drop,
   .animate-balloon-float,
   .animate-flare-twinkle,
-  .animate-boom-title,
-  .animate-shockwave,
-  .animate-shockwave-outer {
+  .animate-boom-title {
     animation: none !important;
   }
 }
