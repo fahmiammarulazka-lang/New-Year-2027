@@ -1,7 +1,8 @@
 {
+  "celebrationYear": 2027,
   "targetTimeMs": 1798736400000,
   "finaleStartedAtMs": null,
-  "triggerId": 9,
+  "triggerId": 10,
   "wishes": [],
   "siteContent": {
     "heroTitle": "Menyambut Tahun Baru 2027",

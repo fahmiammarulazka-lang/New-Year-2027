@@ -49,7 +49,11 @@ const GALLERY_ITEMS: GalleryItem[] = [
   },
 ];
 
-export function GallerySection() {
+interface GallerySectionProps {
+  celebrationYear: number;
+}
+
+export function GallerySection({ celebrationYear }: GallerySectionProps) {
   const [activeItem, setActiveItem] = useState<GalleryItem | null>(null);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
 
@@ -78,7 +82,7 @@ export function GallerySection() {
             className="font-display text-balance font-semibold tracking-wide text-[#f8e7b2]"
             style={{ fontSize: 'clamp(1.75rem, 3.2vw, 2.5rem)', lineHeight: 1.18 }}
           >
-            Momen Kemilau Menyambut 2027
+            Momen Kemilau Menyambut {celebrationYear}
           </h2>
         </div>
         <p className="max-w-md text-sm leading-relaxed text-slate-300/85">

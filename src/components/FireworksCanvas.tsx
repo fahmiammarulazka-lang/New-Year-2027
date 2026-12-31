@@ -94,14 +94,16 @@ const CONFETTI_COLORS = [
   '#22d3ee',
 ];
 
-interface ShockwaveRing {
+interface StarDrop {
   x: number;
   y: number;
-  radius: number;
-  maxRadius: number;
+  vx: number;
+  vy: number;
+  size: number;
   alpha: number;
+  decay: number;
   color: string;
-  lineWidth: number;
+  phase: number;
 }
 
 const MAX_PARTICLES = 4200;
@@ -163,8 +165,27 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
     let confetti: ConfettiPiece[] = [];
     let flashes: FlashGlow[] = [];
     let bolts: LightningBolt[] = [];
-    let shockwaves: ShockwaveRing[] = [];
+    let starRain: StarDrop[] = [];
     const pendingTimeouts: number[] = [];
+
+    const seedStarRain = (count: number) => {
+      const cap = 180;
+      const toAdd = Math.max(0, Math.min(count, cap - starRain.length));
+      const colors = ['#fff9e6', '#f7e29a', '#fde047', '#ffffff', '#fed7aa'];
+      for (let i = 0; i < toAdd; i++) {
+        starRain.push({
+          x: Math.random() * width,
+          y: -15 - Math.random() * height * 0.65,
+          vx: (Math.random() - 0.5) * 28,
+          vy: 150 + Math.random() * 210,
+          size: 2.2 + Math.random() * 3.4,
+          alpha: 0.95,
+          decay: 0.14 + Math.random() * 0.14,
+          color: colors[i % colors.length],
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    };
 
     const addParticle = (p: Particle) => {
       if (particles.length >= MAX_PARTICLES) {
@@ -386,9 +407,9 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
 
       // Massive 360-degree golden supernova spark burst radiating straight out of the center orb!
       const supernovaColors = ['#fff9e6', '#f7e29a', '#d4af37', '#f472b6', '#67e8f9', '#c084fc'];
-      for (let i = 0; i < 320; i++) {
-        const angle = (i / 320) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-        const speed = 150 + Math.random() * 580;
+      for (let i = 0; i < 420; i++) {
+        const angle = (i / 420) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+        const speed = 150 + Math.random() * 680;
         addParticle({
           x: cx,
           y: cy,
@@ -398,18 +419,19 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
           vy: Math.sin(angle) * speed,
           color: supernovaColors[i % supernovaColors.length],
           alpha: 1,
-          decay: 0.32 + Math.random() * 0.32,
-          size: 2.2 + Math.random() * 3.0,
-          gravity: 88,
+          decay: 0.28 + Math.random() * 0.3,
+          size: 2.4 + Math.random() * 3.2,
+          gravity: 86,
           drag: 0.968,
           twinkle: true,
         });
       }
+      seedStarRain(140);
 
       // Grand multi-wave celebratory firework volleys right after BOOM
-      explodeAt(width * 0.22, height * 0.3, 'star', 1.35);
-      explodeAt(width * 0.78, height * 0.3, 'star', 1.35);
-      explodeAt(width * 0.5, height * 0.24, 'flower', 1.45);
+      explodeAt(width * 0.22, height * 0.3, 'star', 1.45);
+      explodeAt(width * 0.78, height * 0.3, 'star', 1.45);
+      explodeAt(width * 0.5, height * 0.24, 'flower', 1.55);
       const t1 = window.setTimeout(() => {
         if (phaseRef.current !== 'finale') return;
         explodeAt(width * 0.16, height * 0.25, 'heart', 1.32);
@@ -471,7 +493,7 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
         confetti.length > 0 ||
         flashes.length > 0 ||
         bolts.length > 0 ||
-        shockwaves.length > 0;
+        starRain.length > 0;
 
       if (activePhase === 'countdown' && !hasActiveEntities) {
         if (!isCanvasClean) {
@@ -504,6 +526,9 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
         if (confetti.length < 280) {
           seedConfetti(18, false);
         }
+        if (starRain.length < 110) {
+          seedStarRain(24);
+        }
         nextLaunchAt = now + 260 + Math.random() * 300;
       } else if (activePhase === 'celebration' && now >= nextLaunchAt) {
         if (Math.random() > 0.35) {
@@ -515,26 +540,47 @@ export function FireworksCanvas({ phase, triggerId }: FireworksCanvasProps) {
         nextLaunchAt = now + 2400 + Math.random() * 2100;
       }
 
-      // Expanding supernova shockwave rings (BOOM!)
-      const nextWaves: ShockwaveRing[] = [];
-      for (let i = 0; i < shockwaves.length; i++) {
-        const w = shockwaves[i];
-        w.radius += (w.maxRadius - w.radius) * Math.min(1, dt * 4.4) + 120 * dt;
-        w.alpha -= dt * 0.88;
-        if (w.alpha <= 0.02 || w.radius >= w.maxRadius) continue;
+      // Full-screen cascading golden star rain during DUARRR finale
+      const nextStars: StarDrop[] = [];
+      for (let i = 0; i < starRain.length; i++) {
+        const s = starRain[i];
+        s.phase += dt * 7;
+        s.x += (s.vx + Math.sin(s.phase) * 18) * dt;
+        s.y += s.vy * dt;
+        s.alpha -= s.decay * dt;
+        if (s.alpha <= 0.04 || s.y > height + 30) continue;
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = w.alpha;
-        ctx.strokeStyle = w.color;
-        ctx.lineWidth = Math.max(1, w.lineWidth * w.alpha);
+        ctx.globalAlpha = s.alpha * (0.72 + Math.sin(s.phase) * 0.28);
+        // Trailing golden tail
+        const grad = ctx.createLinearGradient(s.x, s.y - 26, s.x, s.y);
+        grad.addColorStop(0, 'rgba(247,226,154,0)');
+        grad.addColorStop(1, s.color);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(1.2, s.size * 0.52);
         ctx.beginPath();
-        ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+        ctx.moveTo(s.x - s.vx * 0.08, s.y - 26);
+        ctx.lineTo(s.x, s.y);
         ctx.stroke();
+
+        // Crisp 4-point star head
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - s.size * 1.9);
+        ctx.lineTo(s.x + s.size * 0.55, s.y - s.size * 0.55);
+        ctx.lineTo(s.x + s.size * 1.9, s.y);
+        ctx.lineTo(s.x + s.size * 0.55, s.y + s.size * 0.55);
+        ctx.lineTo(s.x, s.y + s.size * 1.9);
+        ctx.lineTo(s.x - s.size * 0.55, s.y + s.size * 0.55);
+        ctx.lineTo(s.x - s.size * 1.9, s.y);
+        ctx.lineTo(s.x - s.size * 0.55, s.y - s.size * 0.55);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
-        nextWaves.push(w);
+        nextStars.push(s);
       }
-      shockwaves = nextWaves;
+      starRain = nextStars;
 
       // Subtle atmospheric flashes on big bursts
       const nextFlashes: FlashGlow[] = [];

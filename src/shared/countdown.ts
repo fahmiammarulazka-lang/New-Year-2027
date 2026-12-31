@@ -1,5 +1,6 @@
 import type {
   CelebrationPhase,
+  CountdownMilestone,
   CountdownParts,
   MusicConfig,
   MusicTrackId,
@@ -9,10 +10,66 @@ import type {
   WishItem,
 } from './types';
 
-export const DEFAULT_TARGET_ISO = '2027-01-01T00:00:00+07:00';
+export const DEFAULT_CELEBRATION_YEAR = 2027;
+export const MIN_CELEBRATION_YEAR = 2025;
+export const MAX_CELEBRATION_YEAR = 2100;
+export const DEFAULT_TARGET_ISO = `${DEFAULT_CELEBRATION_YEAR}-01-01T00:00:00+07:00`;
 export const DEFAULT_TARGET_MS = Date.parse(DEFAULT_TARGET_ISO);
 export const FINALE_DURATION_MS = 24_000;
 export const WISH_SPOTLIGHT_INTERVAL_MS = 30_000;
+
+export function validateCelebrationYear(raw: unknown): {
+  ok: true;
+  year: number;
+} | {
+  ok: false;
+  error: string;
+} {
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d{4}$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  if (!Number.isInteger(num) || num < MIN_CELEBRATION_YEAR || num > MAX_CELEBRATION_YEAR) {
+    return {
+      ok: false,
+      error: `Tahun perayaan harus berupa angka bulat antara ${MIN_CELEBRATION_YEAR} sampai ${MAX_CELEBRATION_YEAR}.`,
+    };
+  }
+  return { ok: true, year: num };
+}
+
+export function replaceYearInText(text: string, targetYear: number): string {
+  const safeYear = String(targetYear);
+  return text.replace(/\b(20\d{2}|2100)\b/g, safeYear);
+}
+
+export function applyYearToSiteContent(content: SiteContentConfig, targetYear: number): SiteContentConfig {
+  return {
+    heroTitle: replaceYearInText(content.heroTitle, targetYear),
+    heroSubtitle: replaceYearInText(content.heroSubtitle, targetYear),
+    celebrationTitle: replaceYearInText(content.celebrationTitle, targetYear),
+    celebrationMessage: replaceYearInText(content.celebrationMessage, targetYear),
+    footerTitle: replaceYearInText(content.footerTitle, targetYear),
+    footerMessage: replaceYearInText(content.footerMessage, targetYear),
+  };
+}
+
+export function buildNewYearTargetMs(year: number, offset: string = '+07:00'): number {
+  const normalizedOffset = offset === 'Z' || /^[+-]\d{2}:\d{2}$/.test(offset) ? offset : '+07:00';
+  const iso = `${String(year).padStart(4, '0')}-01-01T00:00:00${normalizedOffset}`;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : DEFAULT_TARGET_MS;
+}
+
+export function getCountdownMilestone(totalMs: number, phase: CelebrationPhase): CountdownMilestone {
+  if (phase === 'finale') return 'finale';
+  if (phase === 'celebration') return 'celebration';
+  if (!Number.isFinite(totalMs) || totalMs <= 0) return 'finale';
+  if (totalMs <= 10_000) return 'final_10';
+  if (totalMs <= 60_000) return 'min_1';
+  if (totalMs <= 5 * 60_000) return 'min_5';
+  if (totalMs <= 10 * 60_000) return 'min_10';
+  if (totalMs <= 30 * 60_000) return 'min_30';
+  if (totalMs <= 60 * 60_000) return 'hour_1';
+  return 'normal';
+}
 
 export interface SpotlightWishState {
   index: number;

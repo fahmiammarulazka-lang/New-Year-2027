@@ -2,9 +2,10 @@ import type { SiteContentConfig } from '../shared/types';
 
 interface FooterProps {
   siteContent: SiteContentConfig;
+  celebrationYear: number;
 }
 
-export function Footer({ siteContent }: FooterProps) {
+export function Footer({ siteContent, celebrationYear }: FooterProps) {
   return (
     <footer className="relative z-10 mt-10 border-t border-[#d4af37]/18 bg-[#040714]/45 backdrop-blur-sm">
       <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-14 text-center sm:px-8">
@@ -19,7 +20,7 @@ export function Footer({ siteContent }: FooterProps) {
           {siteContent.footerMessage}
         </p>
         <p className="mt-8 text-xs text-slate-500">
-          Gema Tahun Baru 2027 <span aria-hidden="true">·</span> Perayaan bersama di bawah langit kosmik
+          Gema Tahun Baru {celebrationYear} <span aria-hidden="true">·</span> Perayaan bersama di bawah langit kosmik
         </p>
       </div>
     </footer>

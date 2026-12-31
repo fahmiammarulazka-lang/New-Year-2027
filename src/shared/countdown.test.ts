@@ -6,16 +6,21 @@ import {
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
   WISH_SPOTLIGHT_INTERVAL_MS,
+  applyYearToSiteContent,
+  buildNewYearTargetMs,
   calculateOrbIntensity,
   determinePhase,
+  getCountdownMilestone,
   getCountdownParts,
   getSpotlightWishRotation,
   parseCustomDateTimeToMs,
   parseSeparateDateTimeFields,
+  replaceYearInText,
   sortWishesFeaturedFirst,
   timestampToInputParts,
   timestampToSeparateFields,
   upsertWishIdempotent,
+  validateCelebrationYear,
   validateMusicConfig,
   validateSiteContent,
   validateWishInput,
@@ -221,3 +226,40 @@ test('getSpotlightWishRotation cycles through all wishes every 30 seconds and lo
   assert.equal(single?.index, 0);
   assert.equal(single?.nextIndex, 0);
 });
+
+test('getCountdownMilestone resolves all escalating stages accurately', () => {
+  assert.equal(getCountdownMilestone(2 * 3_600_000, 'countdown'), 'normal');
+  assert.equal(getCountdownMilestone(60 * 60_000, 'countdown'), 'hour_1');
+  assert.equal(getCountdownMilestone(45 * 60_000, 'countdown'), 'hour_1');
+  assert.equal(getCountdownMilestone(30 * 60_000, 'countdown'), 'min_30');
+  assert.equal(getCountdownMilestone(10 * 60_000, 'countdown'), 'min_10');
+  assert.equal(getCountdownMilestone(5 * 60_000, 'countdown'), 'min_5');
+  assert.equal(getCountdownMilestone(60_000, 'countdown'), 'min_1');
+  assert.equal(getCountdownMilestone(10_000, 'countdown'), 'final_10');
+  assert.equal(getCountdownMilestone(1_000, 'countdown'), 'final_10');
+  assert.equal(getCountdownMilestone(0, 'countdown'), 'finale');
+  assert.equal(getCountdownMilestone(50_000, 'finale'), 'finale');
+  assert.equal(getCountdownMilestone(0, 'celebration'), 'celebration');
+});
+
+test('validateCelebrationYear validates integer bounds between 2025 and 2100', () => {
+  assert.deepEqual(validateCelebrationYear(2028), { ok: true, year: 2028 });
+  assert.deepEqual(validateCelebrationYear('2035'), { ok: true, year: 2035 });
+  assert.equal(validateCelebrationYear(2024).ok, false);
+  assert.equal(validateCelebrationYear(2101).ok, false);
+  assert.equal(validateCelebrationYear('abc').ok, false);
+  assert.equal(validateCelebrationYear(2027.5).ok, false);
+});
+
+test('replaceYearInText and applyYearToSiteContent replace only 4-digit years safely', () => {
+  assert.equal(
+    replaceYearInText('Menyambut Tahun Baru 2027 · 30 detik · 00:00:00 · 514 kota', 2029),
+    'Menyambut Tahun Baru 2029 · 30 detik · 00:00:00 · 514 kota'
+  );
+  const updated = applyYearToSiteContent(DEFAULT_SITE_CONTENT, 2030);
+  assert.equal(updated.heroTitle, 'Menyambut Tahun Baru 2030');
+  assert.equal(updated.celebrationTitle, 'SELAMAT TAHUN BARU 2030!');
+  assert.equal(updated.footerTitle, 'Doa & Harapan untuk Tahun 2030');
+  assert.equal(buildNewYearTargetMs(2030, '+07:00'), Date.parse('2030-01-01T00:00:00+07:00'));
+});
+

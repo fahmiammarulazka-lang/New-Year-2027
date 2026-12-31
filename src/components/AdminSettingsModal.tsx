@@ -27,12 +27,14 @@ import type {
 } from '../shared/types';
 import {
   DEFAULT_SITE_CONTENT,
-  DEFAULT_TARGET_MS,
   MUSIC_TRACKS,
+  applyYearToSiteContent,
+  buildNewYearTargetMs,
   formatIndonesianDateTime,
   parseSeparateDateTimeFields,
   sortWishesFeaturedFirst,
   timestampToSeparateFields,
+  validateCelebrationYear,
 } from '../shared/countdown';
 import { INDONESIA_REGIONS, formatLocationLabel } from '../data/indonesiaRegions';
 import { audioEngine } from '../utils/audioEngine';
@@ -44,6 +46,7 @@ interface AdminSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   adminToken: string | null;
+  celebrationYear: number;
   targetTimeMs: number;
   serverNow: number;
   phase: CelebrationPhase;
@@ -53,6 +56,7 @@ interface AdminSettingsModalProps {
   timezoneInfo: ResolvedTimezoneInfo;
   onVerifyPin: (pin: string) => Promise<{ ok: boolean; error?: string }>;
   onLogout: () => void;
+  onUpdateYear: (year: number, offset: string) => Promise<{ ok: boolean; error?: string }>;
   onUpdateTargetTime: (targetTimeMs: number) => Promise<{ ok: boolean; error?: string }>;
   onTriggerNow: () => Promise<{ ok: boolean; error?: string }>;
   onResetDefault: () => Promise<{ ok: boolean; error?: string }>;
@@ -79,6 +83,7 @@ export function AdminSettingsModal({
   isOpen,
   onClose,
   adminToken,
+  celebrationYear,
   targetTimeMs,
   serverNow,
   phase,
@@ -88,6 +93,7 @@ export function AdminSettingsModal({
   timezoneInfo,
   onVerifyPin,
   onLogout,
+  onUpdateYear,
   onUpdateTargetTime,
   onTriggerNow,
   onResetDefault,
@@ -128,6 +134,7 @@ export function AdminSettingsModal({
 
   // Texts tab state
   const [draftContent, setDraftContent] = useState<SiteContentConfig>(siteContent);
+  const [yearDraft, setYearDraft] = useState<string>(String(celebrationYear));
 
   // Feedback
   const [actionError, setActionError] = useState<string | null>(null);
@@ -139,6 +146,10 @@ export function AdminSettingsModal({
   }, [timezoneInfo.offsetOption]);
 
   useEffect(() => {
+    setYearDraft(String(celebrationYear));
+  }, [celebrationYear]);
+
+  useEffect(() => {
     if (!isOpen) {
       audioEngine.stopPreview();
       setPreviewingId(null);
@@ -147,11 +158,12 @@ export function AdminSettingsModal({
     setTimeFields(timestampToSeparateFields(targetTimeMs, offset));
     setDraftContent(siteContent);
     setDraftMusic(musicConfig);
+    setYearDraft(String(celebrationYear));
     setActionError(null);
     setActionSuccess(null);
     setConfirmClearAll(false);
     setEditingId(null);
-  }, [isOpen, targetTimeMs, offset, siteContent, musicConfig]);
+  }, [isOpen, targetTimeMs, offset, siteContent, musicConfig, celebrationYear]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -242,6 +254,27 @@ export function AdminSettingsModal({
     onClose();
   };
 
+  const handleApplyYear = async () => {
+    setActionError(null);
+    setActionSuccess(null);
+    const check = validateCelebrationYear(yearDraft);
+    if (!check.ok) {
+      setActionError(check.error);
+      return;
+    }
+    setBusy(true);
+    const tzOffset = offset === 'local' ? '+07:00' : offset;
+    const result = await onUpdateYear(check.year, tzOffset);
+    setBusy(false);
+    if (!result.ok) {
+      setActionError(result.error || 'Gagal mengganti tahun perayaan.');
+      return;
+    }
+    showNotice(
+      `Tahun perayaan diganti ke ${check.year}. Semua teks tahun & target hitung mundur (1 Jan ${check.year}) telah disinkronkan.`
+    );
+  };
+
   const handleReset = async () => {
     setActionError(null);
     setActionSuccess(null);
@@ -252,8 +285,8 @@ export function AdminSettingsModal({
       setActionError(result.error || 'Gagal mengembalikan hitung mundur.');
       return;
     }
-    setTimeFields(timestampToSeparateFields(DEFAULT_TARGET_MS, offset));
-    showNotice('Hitung mundur dikembalikan ke 1 Januari 2027 pukul 00:00:00 WIB.');
+    setTimeFields(timestampToSeparateFields(buildNewYearTargetMs(celebrationYear, '+07:00'), offset));
+    showNotice(`Hitung mundur dikembalikan ke 1 Januari ${celebrationYear} pukul 00:00:00 WIB.`);
   };
 
   const handleTogglePreview = async (trackId: MusicTrackId) => {
@@ -368,9 +401,50 @@ export function AdminSettingsModal({
       setActionError(result.error || 'Gagal mengembalikan teks asli.');
       return;
     }
-    setDraftContent(DEFAULT_SITE_CONTENT);
-    showNotice('Seluruh teks tampilan dikembalikan ke bawaan.');
+    setDraftContent(applyYearToSiteContent(DEFAULT_SITE_CONTENT, celebrationYear));
+    showNotice(`Seluruh teks tampilan dikembalikan ke bawaan tahun ${celebrationYear}.`);
   };
+
+  const renderYearSwitcherCard = (idPrefix: string) => (
+    <div className="rounded-xl border border-[#f7e29a]/40 bg-[#040714]/70 p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <label
+          htmlFor={`${idPrefix}-celebration-year`}
+          className="text-xs font-semibold tracking-wider text-[#f7e29a] uppercase"
+        >
+          Tahun Perayaan
+        </label>
+        <span className="text-[11px] tabular-nums text-slate-400">
+          Aktif: <strong className="font-semibold text-[#fff4d4]">{celebrationYear}</strong>
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${idPrefix}-celebration-year`}
+          data-testid={`admin-year-input-${idPrefix}`}
+          type="text"
+          inputMode="numeric"
+          maxLength={4}
+          placeholder={String(celebrationYear)}
+          value={yearDraft}
+          onChange={(e) => setYearDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          className="w-28 min-h-[40px] rounded-xl border border-slate-400/30 bg-[#0a1026]/90 px-3 py-2 text-center text-sm font-semibold text-[#fff4d4] tabular-nums focus:border-[#f7e29a] focus:outline-none"
+        />
+        <button
+          type="button"
+          data-testid={`admin-year-apply-${idPrefix}`}
+          disabled={busy}
+          onClick={() => void handleApplyYear()}
+          className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl bg-gradient-to-b from-[#f3d474] via-[#d4af37] to-[#a98123] px-4 py-2 text-xs font-semibold text-[#080d1d] transition-all hover:brightness-105 active:scale-[0.985] disabled:opacity-60 cursor-pointer"
+        >
+          Terapkan Tahun
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-300/80">
+        Mengganti semua angka tahun di judul, ucapan, galeri, footer & pratinjau sekaligus menggeser target ke 1 Januari tahun tersebut untuk semua pengunjung.
+      </p>
+    </div>
+  );
 
   return (
     <div
@@ -570,6 +644,8 @@ export function AdminSettingsModal({
                     </div>
                   </div>
 
+                  {renderYearSwitcherCard('waktu')}
+
                   <div>
                     <button
                       type="button"
@@ -741,7 +817,7 @@ export function AdminSettingsModal({
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-400/30 bg-[#040714]/55 px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-300 cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                        <span>1 Jan 2027</span>
+                        <span>1 Jan {celebrationYear}</span>
                       </button>
                     </div>
 
@@ -1078,10 +1154,12 @@ export function AdminSettingsModal({
 
               {/* TAB 3: ATUR TEKS & PESAN PERAYAAN */}
               {activeTab === 'teks' && (
-                <form onSubmit={handleSaveContent} className="space-y-3.5">
-                  <p className="text-xs text-slate-300">
-                    Perubahan teks di sini langsung tampil di layar semua pengunjung secara waktu nyata.
-                  </p>
+                <div className="space-y-4">
+                  {renderYearSwitcherCard('teks')}
+                  <form onSubmit={handleSaveContent} className="space-y-3.5">
+                    <p className="text-xs text-slate-300">
+                      Perubahan teks di sini langsung tampil di layar semua pengunjung secara waktu nyata.
+                    </p>
                   <div>
                     <label htmlFor="cfg-hero-title" className="mb-1 block text-xs text-[#e6c667]">
                       Judul Utama (Sebelum Ledakan)
@@ -1185,6 +1263,7 @@ export function AdminSettingsModal({
                     </button>
                   </div>
                 </form>
+                </div>
               )}
             </div>
           </div>

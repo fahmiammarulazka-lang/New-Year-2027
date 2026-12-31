@@ -8,13 +8,16 @@ import { WishesSection } from './components/WishesSection';
 import { AdminSettingsModal } from './components/AdminSettingsModal';
 import { Footer } from './components/Footer';
 import { TouchSparkOverlay } from './components/TouchSparkOverlay';
+import { FinalTenCountdownOverlay } from './components/FinalTenCountdownOverlay';
 import { audioEngine } from './utils/audioEngine';
 import {
+  DEFAULT_CELEBRATION_YEAR,
   DEFAULT_MUSIC_CONFIG,
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
   determinePhase,
+  getCountdownMilestone,
   getCountdownParts,
   upsertWishIdempotent,
 } from './shared/countdown';
@@ -36,15 +39,19 @@ const TIMEZONE_STORAGE_KEY = 'gema2027_timezone_pref';
 export default function App() {
   const [visitorCount, setVisitorCount] = useState<number>(1);
   const [connected, setConnected] = useState<boolean>(false);
+  const [celebrationYear, setCelebrationYear] = useState<number>(DEFAULT_CELEBRATION_YEAR);
   const [targetTimeMs, setTargetTimeMs] = useState<number>(DEFAULT_TARGET_MS);
   const [finaleStartedAtMs, setFinaleStartedAtMs] = useState<number | null>(null);
   const [finaleDurationMs, setFinaleDurationMs] = useState<number>(FINALE_DURATION_MS);
   const [triggerId, setTriggerId] = useState<number>(0);
   const [boomKey, setBoomKey] = useState<number>(0);
+  const [isShaking, setIsShaking] = useState<boolean>(false);
   const [wishes, setWishes] = useState<WishItem[]>([]);
   const [siteContent, setSiteContent] = useState<SiteContentConfig>(DEFAULT_SITE_CONTENT);
   const [musicConfig, setMusicConfig] = useState<MusicConfig>(DEFAULT_MUSIC_CONFIG);
   const [phase, setPhase] = useState<CelebrationPhase>('countdown');
+  const shakeTimerRef = useRef<number | null>(null);
+  const lastFinalTickRef = useRef<number>(-1);
 
   // Visitor timezone: starts from saved location preference or device timezone
   const [timezoneInfo, setTimezoneInfo] = useState<ResolvedTimezoneInfo>(() => {
@@ -100,6 +107,9 @@ export default function App() {
     if (typeof snapshot.visitorCount === 'number') {
       setVisitorCount(Math.max(0, snapshot.visitorCount));
     }
+    if (typeof snapshot.celebrationYear === 'number' && Number.isInteger(snapshot.celebrationYear)) {
+      setCelebrationYear(snapshot.celebrationYear);
+    }
     setTargetTimeMs(snapshot.targetTimeMs);
     setFinaleStartedAtMs(snapshot.finaleStartedAtMs);
     setFinaleDurationMs(snapshot.finaleDurationMs || FINALE_DURATION_MS);
@@ -112,6 +122,25 @@ export default function App() {
       setMusicConfig(snapshot.musicConfig);
     }
     setPhase(snapshot.phase);
+  }, []);
+
+  const triggerCameraShake = useCallback(() => {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    setIsShaking(true);
+    shakeTimerRef.current = window.setTimeout(() => {
+      setIsShaking(false);
+      shakeTimerRef.current = null;
+    }, 520);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
   }, []);
 
   // Connect to real-time SSE stream with instant beacon disconnect on page exit
@@ -245,6 +274,7 @@ export default function App() {
           setFinaleDurationMs(data.finaleDurationMs || FINALE_DURATION_MS);
           setTriggerId(data.triggerId);
           setBoomKey((k) => k + 1);
+          triggerCameraShake();
           setPhase(data.phase);
         } catch {
           // ignore
@@ -259,6 +289,15 @@ export default function App() {
           };
           clockOffsetRef.current = data.serverNow - Date.now();
           setPhase(data.phase);
+        } catch {
+          // ignore
+        }
+      });
+
+      eventSource.addEventListener('year:updated', (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as ServerStateSnapshot;
+          applyServerSnapshot(data);
         } catch {
           // ignore
         }
@@ -310,6 +349,7 @@ export default function App() {
       setPhase((prev) => {
         if (prev !== nextPhase && nextPhase === 'finale') {
           setBoomKey((k) => k + 1);
+          triggerCameraShake();
         }
         return prev !== nextPhase ? nextPhase : prev;
       });
@@ -321,15 +361,30 @@ export default function App() {
           setTickPulseKey((k) => k + 1);
         }
       }
-    }, 180);
+
+      // Dramatic rising-pitch tick audio strictly during final 10 -> 1 seconds
+      const secTotal = parts.isComplete ? 0 : Math.ceil(parts.totalMs / 1000);
+      if (nextPhase === 'countdown' && secTotal >= 1 && secTotal <= 10) {
+        if (lastFinalTickRef.current !== secTotal) {
+          lastFinalTickRef.current = secTotal;
+          audioEngine.playFinalCountdownTick(secTotal);
+        }
+      } else {
+        lastFinalTickRef.current = -1;
+      }
+    }, 100);
 
     return () => window.clearInterval(interval);
-  }, [targetTimeMs, finaleStartedAtMs, finaleDurationMs]);
+  }, [targetTimeMs, finaleStartedAtMs, finaleDurationMs, triggerCameraShake]);
 
   useEffect(() => {
     document.body.dataset.phase = phase;
     audioEngine.setMode(phase === 'countdown' ? 'ambient' : 'celebration');
   }, [phase]);
+
+  useEffect(() => {
+    document.title = `Gema Tahun Baru ${celebrationYear} — Perayaan Kosmik Waktu Nyata`;
+  }, [celebrationYear]);
 
   useEffect(() => {
     audioEngine.setMusicConfig(musicConfig);
@@ -462,6 +517,24 @@ export default function App() {
     }
   };
 
+  const handleUpdateYear = async (year: number, offset: string) => {
+    if (!adminToken) return { ok: false, error: 'Sesi pengaturan tidak aktif.' };
+    try {
+      const response = await fetch('/api/admin/year', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ year, offset }),
+      });
+      const data = await response.json();
+      if (response.status === 401) setAdminToken(null);
+      if (!response.ok) return { ok: false, error: data?.error || 'Gagal mengganti tahun.' };
+      applyServerSnapshot(data as ServerStateSnapshot);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Koneksi gagal saat mengganti tahun perayaan.' };
+    }
+  };
+
   const handleTriggerNow = async () => {
     if (!adminToken) return { ok: false, error: 'Sesi pengaturan tidak aktif.' };
     try {
@@ -473,6 +546,7 @@ export default function App() {
       if (response.status === 401) setAdminToken(null);
       if (!response.ok) return { ok: false, error: data?.error || 'Gagal memicu perayaan.' };
       setBoomKey((k) => k + 1);
+      triggerCameraShake();
       applyServerSnapshot(data as ServerStateSnapshot);
       return { ok: true };
     } catch {
@@ -604,14 +678,30 @@ export default function App() {
 
   const countdown = getCountdownParts(targetTimeMs, syncedNow);
   const isCelebrating = phase === 'finale' || phase === 'celebration';
+  const milestone = getCountdownMilestone(countdown.totalMs, phase);
+  const isFinalTen = milestone === 'final_10';
+  const finalTenSeconds = isFinalTen ? Math.min(10, Math.max(1, Math.ceil(countdown.totalMs / 1000))) : 0;
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-clip">
+    <div
+      data-milestone={milestone}
+      data-final-ten={isFinalTen ? 'true' : 'false'}
+      data-celebration-year={String(celebrationYear)}
+      className={`relative min-h-[100dvh] w-full overflow-x-clip ${
+        isShaking ? 'animate-camera-shake' : ''
+      }`}
+    >
+      {/* Pure transparent cosmic galaxy stays 100% visible through all stages including final 10-1 */}
       <CosmicBackground />
       <FireworksCanvas phase={phase} triggerId={triggerId} />
 
-      {/* Minimal fixed corner controls — Top-Left real-time visitor count & Top-Right gold settings icon */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
+      {/* Minimal fixed corner controls — smoothly fade & hide completely during final 10-1 fullscreen */}
+      <div
+        aria-hidden={isFinalTen}
+        className={`pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-4 py-4 transition-all duration-700 sm:px-6 sm:py-5 ${
+          isFinalTen ? 'scale-105 opacity-0 invisible' : 'scale-100 opacity-100 visible'
+        }`}
+      >
         <div
           className="pointer-events-auto inline-flex min-h-[40px] items-center gap-2.5 rounded-full border border-emerald-400/25 bg-[#0a1026]/58 px-3.5 py-1.5 text-xs text-slate-100 shadow-[0_8px_24px_rgba(4,7,20,0.45)] backdrop-blur-md sm:px-4 sm:text-sm"
           role="status"
@@ -653,61 +743,79 @@ export default function App() {
         </button>
       </div>
 
-      <main className="relative z-10">
-        <HeroSection
-          phase={phase}
-          countdown={countdown}
-          targetTimeMs={targetTimeMs}
-          audioEnabled={audioEnabled}
-          musicConfig={musicConfig}
-          onToggleAudio={handleToggleAudio}
-          tickPulseKey={tickPulseKey}
-          siteContent={siteContent}
-          boomKey={boomKey}
-          timezoneInfo={timezoneInfo}
-          locationBusy={locationBusy}
-          locationNotice={locationNotice}
-          onRequestLocation={handleRequestLocation}
-          wishes={wishes}
-          serverNow={syncedNow}
-          finaleStartedAtMs={finaleStartedAtMs}
-        />
+      {/* Main page content — smoothly zooms & fades away leaving ONLY the transparent galaxy + 10-1 number */}
+      <div
+        aria-hidden={isFinalTen}
+        className={`transition-all duration-700 ${
+          isFinalTen
+            ? 'pointer-events-none scale-105 opacity-0 invisible'
+            : 'scale-100 opacity-100 visible'
+        }`}
+      >
+        <main className="relative z-10">
+          <HeroSection
+            phase={phase}
+            milestone={milestone}
+            celebrationYear={celebrationYear}
+            countdown={countdown}
+            targetTimeMs={targetTimeMs}
+            audioEnabled={audioEnabled}
+            musicConfig={musicConfig}
+            onToggleAudio={handleToggleAudio}
+            tickPulseKey={tickPulseKey}
+            siteContent={siteContent}
+            boomKey={boomKey}
+            timezoneInfo={timezoneInfo}
+            locationBusy={locationBusy}
+            locationNotice={locationNotice}
+            onRequestLocation={handleRequestLocation}
+            wishes={wishes}
+            serverNow={syncedNow}
+            finaleStartedAtMs={finaleStartedAtMs}
+          />
 
-        {isCelebrating ? (
-          <>
-            <WishesSection
-              wishes={wishes}
-              serverNow={syncedNow}
-              phase={phase}
-              isClosed={true}
-              adminToken={adminToken}
-              onSubmitWish={handleSubmitWish}
-              onDeleteWish={handleDeleteWish}
-            />
-            <GallerySection />
-          </>
-        ) : (
-          <>
-            <GallerySection />
-            <WishesSection
-              wishes={wishes}
-              serverNow={syncedNow}
-              phase={phase}
-              isClosed={countdown.isComplete}
-              adminToken={adminToken}
-              onSubmitWish={handleSubmitWish}
-              onDeleteWish={handleDeleteWish}
-            />
-          </>
-        )}
-      </main>
+          {isCelebrating ? (
+            <>
+              <WishesSection
+                wishes={wishes}
+                serverNow={syncedNow}
+                phase={phase}
+                celebrationYear={celebrationYear}
+                isClosed={true}
+                adminToken={adminToken}
+                onSubmitWish={handleSubmitWish}
+                onDeleteWish={handleDeleteWish}
+              />
+              <GallerySection celebrationYear={celebrationYear} />
+            </>
+          ) : (
+            <>
+              <GallerySection celebrationYear={celebrationYear} />
+              <WishesSection
+                wishes={wishes}
+                serverNow={syncedNow}
+                phase={phase}
+                celebrationYear={celebrationYear}
+                isClosed={countdown.isComplete}
+                adminToken={adminToken}
+                onSubmitWish={handleSubmitWish}
+                onDeleteWish={handleDeleteWish}
+              />
+            </>
+          )}
+        </main>
 
-      <Footer siteContent={siteContent} />
+        <Footer siteContent={siteContent} celebrationYear={celebrationYear} />
+      </div>
+
+      {/* Full-screen transparent galaxy 10 -> 1 overlay */}
+      <FinalTenCountdownOverlay secondsLeft={finalTenSeconds} visible={isFinalTen} />
 
       <AdminSettingsModal
-        isOpen={settingsOpen}
+        isOpen={settingsOpen && !isFinalTen}
         onClose={() => setSettingsOpen(false)}
         adminToken={adminToken}
+        celebrationYear={celebrationYear}
         targetTimeMs={targetTimeMs}
         serverNow={syncedNow}
         phase={phase}
@@ -717,6 +825,7 @@ export default function App() {
         timezoneInfo={timezoneInfo}
         onVerifyPin={handleVerifyPin}
         onLogout={() => setAdminToken(null)}
+        onUpdateYear={handleUpdateYear}
         onUpdateTargetTime={handleUpdateTargetTime}
         onTriggerNow={handleTriggerNow}
         onResetDefault={handleResetDefault}

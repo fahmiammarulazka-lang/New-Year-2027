@@ -608,6 +608,73 @@ class AudioEngine {
     });
   }
 
+  /**
+   * Dramatic rising-pitch countdown tick for the final 10 -> 1 seconds,
+   * climbing in pitch and tension right into the DUARRR supernova boom.
+   */
+  public playFinalCountdownTick(secondsLeft: number): void {
+    if (!this.enabled || !this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      return;
+    }
+    const clamped = Math.min(10, Math.max(1, Math.round(secondsLeft)));
+    const urgency = (10 - clamped) / 9; // 0 at 10s -> 1 at 1s
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // Musical ascending tension notes (D4 -> A5)
+    const freqs = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 554.37, 659.25, 783.99, 880.0];
+    const baseFreq = freqs[10 - clamped] ?? 440;
+
+    // Crisp metallic clock chime ping
+    const ping = ctx.createOscillator();
+    const pGain = ctx.createGain();
+    ping.type = 'triangle';
+    ping.frequency.setValueAtTime(baseFreq, now);
+    ping.frequency.exponentialRampToValueAtTime(baseFreq * 1.03, now + 0.16);
+    pGain.gain.setValueAtTime(0.0001, now);
+    pGain.gain.exponentialRampToValueAtTime(0.18 + urgency * 0.14, now + 0.01);
+    pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28 + urgency * 0.12);
+    ping.connect(pGain);
+    pGain.connect(this.sfxGain);
+    if (this.musicDelay) {
+      pGain.connect(this.musicDelay);
+    }
+    ping.start(now);
+    ping.stop(now + 0.45);
+
+    // Tight cinematic heartbeat sub-pulse growing stronger near 1
+    const sub = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92 + urgency * 48, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 0.22);
+    sGain.gain.setValueAtTime(0.22 + urgency * 0.22, now);
+    sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+    sub.connect(sGain);
+    sGain.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.28);
+
+    // High crystalline tick transient
+    if (this.noiseBuffer) {
+      const click = ctx.createBufferSource();
+      click.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2200 + urgency * 2400, now);
+      bp.Q.value = 3.2;
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.0001, now);
+      cGain.gain.exponentialRampToValueAtTime(0.12 + urgency * 0.08, now + 0.004);
+      cGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+      click.connect(bp);
+      bp.connect(cGain);
+      cGain.connect(this.sfxGain);
+      click.start(now);
+      click.stop(now + 0.06);
+    }
+  }
+
   public playSupernovaBoom(): void {
     if (!this.enabled || !this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') {
       return;

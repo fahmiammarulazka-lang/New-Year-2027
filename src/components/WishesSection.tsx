@@ -8,6 +8,7 @@ interface WishesSectionProps {
   wishes: WishItem[];
   serverNow: number;
   phase: CelebrationPhase;
+  celebrationYear: number;
   isClosed?: boolean;
   adminToken: string | null;
   onSubmitWish: (payload: {
@@ -22,6 +23,7 @@ export function WishesSection({
   wishes,
   serverNow,
   phase,
+  celebrationYear,
   isClosed = false,
   adminToken,
   onSubmitWish,
@@ -246,7 +248,7 @@ export function WishesSection({
                 value={message}
                 maxLength={320}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tuliskan doa, harapan, atau sapaan hangat untuk menyambut tahun 2027..."
+                placeholder={`Tuliskan doa, harapan, atau sapaan hangat untuk menyambut tahun ${celebrationYear}...`}
                 className="w-full resize-none rounded-xl border border-slate-400/25 bg-[#040714]/70 px-4 py-3 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 transition-all duration-200 focus:border-[#f7e29a] focus:shadow-[0_0_0_3px_rgba(212,175,55,0.22)] focus:outline-none"
               />
             </div>
@@ -292,7 +294,7 @@ export function WishesSection({
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-300/80">
                 {wishesClosed
                   ? 'Pengiriman harapan telah ditutup karena waktu hitung mundur sudah habis.'
-                  : 'Belum ada pesan yang masuk. Jadilah pengunjung pertama yang mengirimkan doa dan harapan menyambut Tahun Baru 2027.'}
+                  : `Belum ada pesan yang masuk. Jadilah pengunjung pertama yang mengirimkan doa dan harapan menyambut Tahun Baru ${celebrationYear}.`}
               </p>
             </div>
           ) : (

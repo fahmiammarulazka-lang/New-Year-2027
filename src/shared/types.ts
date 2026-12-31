@@ -1,5 +1,16 @@
 export type CelebrationPhase = 'countdown' | 'finale' | 'celebration';
 
+export type CountdownMilestone =
+  | 'normal'
+  | 'hour_1'
+  | 'min_30'
+  | 'min_10'
+  | 'min_5'
+  | 'min_1'
+  | 'final_10'
+  | 'finale'
+  | 'celebration';
+
 export interface WishItem {
   id: string;
   name: string;
@@ -43,6 +54,7 @@ export interface SeparateDateTimeParts {
 export interface ServerStateSnapshot {
   serverNow: number;
   visitorCount: number;
+  celebrationYear: number;
   targetTimeMs: number;
   finaleStartedAtMs: number | null;
   finaleDurationMs: number;

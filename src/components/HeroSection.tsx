@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type {
   CelebrationPhase,
+  CountdownMilestone,
   CountdownParts,
   MusicConfig,
   SiteContentConfig,
@@ -33,6 +34,8 @@ import type { ResolvedTimezoneInfo } from '../shared/timezone';
 
 interface HeroSectionProps {
   phase: CelebrationPhase;
+  milestone: CountdownMilestone;
+  celebrationYear: number;
   countdown: CountdownParts;
   targetTimeMs: number;
   audioEnabled: boolean;
@@ -49,6 +52,48 @@ interface HeroSectionProps {
   serverNow: number;
   finaleStartedAtMs: number | null;
 }
+
+const MILESTONE_EMBERS: Array<{
+  left: string;
+  bottom: string;
+  size: number;
+  dx: string;
+  dur: string;
+  delay: string;
+}> = [
+  { left: '8%', bottom: '4%', size: 4, dx: '12px', dur: '4.1s', delay: '0s' },
+  { left: '16%', bottom: '10%', size: 3, dx: '-10px', dur: '4.8s', delay: '0.7s' },
+  { left: '25%', bottom: '2%', size: 5, dx: '16px', dur: '3.9s', delay: '1.4s' },
+  { left: '34%', bottom: '8%', size: 3, dx: '-14px', dur: '4.5s', delay: '0.3s' },
+  { left: '43%', bottom: '0%', size: 4, dx: '10px', dur: '4.2s', delay: '1.8s' },
+  { left: '52%', bottom: '6%', size: 5, dx: '-12px', dur: '3.7s', delay: '0.9s' },
+  { left: '61%', bottom: '2%', size: 3, dx: '14px', dur: '4.6s', delay: '2.1s' },
+  { left: '70%', bottom: '12%', size: 4, dx: '-16px', dur: '4.0s', delay: '0.5s' },
+  { left: '79%', bottom: '4%', size: 3, dx: '12px', dur: '4.9s', delay: '1.2s' },
+  { left: '88%', bottom: '8%', size: 5, dx: '-10px', dur: '3.8s', delay: '1.6s' },
+  { left: '20%', bottom: '14%', size: 3, dx: '18px', dur: '4.3s', delay: '2.5s' },
+  { left: '48%', bottom: '16%', size: 4, dx: '-8px', dur: '3.6s', delay: '2.0s' },
+  { left: '66%', bottom: '14%', size: 3, dx: '10px', dur: '4.4s', delay: '2.8s' },
+  { left: '83%', bottom: '16%', size: 4, dx: '-14px', dur: '4.1s', delay: '0.2s' },
+];
+
+const MILESTONE_TWINKLES: Array<{
+  left: string;
+  top: string;
+  size: number;
+  color: string;
+  dur: string;
+  delay: string;
+}> = [
+  { left: '6%', top: '12%', size: 18, color: '#fff6d1', dur: '2.3s', delay: '0s' },
+  { left: '24%', top: '-14%', size: 16, color: '#f7e29a', dur: '2.8s', delay: '0.6s' },
+  { left: '42%', top: '8%', size: 20, color: '#fff9e6', dur: '2.1s', delay: '1.1s' },
+  { left: '58%', top: '-12%', size: 18, color: '#fde68a', dur: '2.6s', delay: '0.4s' },
+  { left: '76%', top: '10%', size: 16, color: '#fff6d1', dur: '2.4s', delay: '1.4s' },
+  { left: '92%', top: '18%', size: 20, color: '#f7e29a', dur: '2.9s', delay: '0.8s' },
+  { left: '14%', top: '88%', size: 15, color: '#fde68a', dur: '2.5s', delay: '1.7s' },
+  { left: '86%', top: '86%', size: 16, color: '#fff6d1', dur: '2.2s', delay: '0.2s' },
+];
 
 const SPARKS: Array<{
   left: string;
@@ -348,6 +393,8 @@ function LuxuryCrownCrest() {
 
 export function HeroSection({
   phase,
+  milestone,
+  celebrationYear,
   countdown,
   targetTimeMs,
   audioEnabled,
@@ -365,6 +412,23 @@ export function HeroSection({
   finaleStartedAtMs,
 }: HeroSectionProps) {
   const isCelebrating = phase === 'finale' || phase === 'celebration';
+  const stageRank =
+    milestone === 'hour_1'
+      ? 1
+      : milestone === 'min_30'
+      ? 2
+      : milestone === 'min_10'
+      ? 3
+      : milestone === 'min_5'
+      ? 4
+      : milestone === 'min_1' || milestone === 'final_10'
+      ? 5
+      : 0;
+  const hasWarmGlow = stageRank >= 1;
+  const hasRisingEmbers = stageRank >= 2;
+  const hasPlasmaHalo = stageRank >= 3;
+  const hasCosmicRays = stageRank >= 4;
+  const hasMinuteCrest = stageRank >= 5;
   const sortedWishes = sortWishesFeaturedFirst(wishes);
   const spotlightStartMs = finaleStartedAtMs ?? targetTimeMs;
   const spotlight = isCelebrating
@@ -410,30 +474,51 @@ export function HeroSection({
 
   const targetFormatted = formatIndonesianDateTime(targetTimeMs, timezoneInfo.timeZone);
 
+  const boxMilestoneClass =
+    stageRank >= 5
+      ? 'border-[#fff2b8]/90 bg-[#0d1430]/74 shadow-[0_0_46px_rgba(247,226,154,0.46),0_14px_38px_rgba(4,7,20,0.6),inset_0_1px_0_rgba(255,250,224,0.45)]'
+      : stageRank === 4
+      ? 'border-[#f7e29a]/78 bg-[#0c132d]/68 shadow-[0_0_34px_rgba(247,226,154,0.34),0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.34)]'
+      : stageRank === 3
+      ? 'border-[#f7e29a]/68 bg-[#0b122a]/64 shadow-[0_0_26px_rgba(247,226,154,0.26),0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.28)]'
+      : stageRank === 2
+      ? 'border-[#e6c667]/64 bg-[#0b1128]/62 shadow-[0_0_20px_rgba(212,175,55,0.24),0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.24)]'
+      : stageRank === 1
+      ? 'border-[#e6c667]/56 bg-[#0a1026]/60 shadow-[0_0_16px_rgba(212,175,55,0.18),0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.22)]'
+      : 'border-[#d4af37]/48 bg-[#0a1026]/58 shadow-[0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.18)]';
+
   const renderBox = (unit: { key: string; value: string; label: string; fullLabel: string }) => (
     <div key={unit.key} className="flex flex-col items-center">
       <div
         key={unit.key === 'seconds' ? `sec-box-${tickPulseKey}` : unit.key}
-        className={`relative flex h-24 w-full flex-col items-center justify-center rounded-2xl border border-[#d4af37]/48 bg-[#0a1026]/58 backdrop-blur-md transition-transform duration-300 sm:h-32 md:h-36 ${
-          unit.key === 'seconds'
-            ? 'animate-tick-flash'
-            : 'shadow-[0_14px_38px_rgba(4,7,20,0.58),inset_0_1px_0_rgba(255,246,209,0.18)]'
-        }`}
+        className={`relative flex h-24 w-full flex-col items-center justify-center rounded-2xl border backdrop-blur-md transition-all duration-500 sm:h-32 md:h-36 ${
+          unit.key === 'seconds' ? 'animate-tick-flash' : ''
+        } ${boxMilestoneClass}`}
       >
         <div
-          className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[#fff6d1]/65 to-transparent"
+          className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${
+            hasWarmGlow ? 'via-[#fff8dc]/90' : 'via-[#fff6d1]/65'
+          } to-transparent`}
           aria-hidden="true"
         />
         <span
           key={`${unit.key}-${unit.value}`}
           data-testid={`countdown-${unit.key}`}
-          className="animate-digit-arrive font-display tabular-nums text-3xl font-semibold tracking-wider text-[#fff4d4] drop-shadow-[0_2px_16px_rgba(212,175,55,0.3)] sm:text-5xl md:text-6xl"
+          className={`animate-digit-arrive font-display tabular-nums text-3xl font-semibold tracking-wider text-[#fff4d4] sm:text-5xl md:text-6xl ${
+            stageRank >= 3
+              ? 'drop-shadow-[0_2px_24px_rgba(247,226,154,0.62)]'
+              : hasWarmGlow
+              ? 'drop-shadow-[0_2px_18px_rgba(212,175,55,0.45)]'
+              : 'drop-shadow-[0_2px_16px_rgba(212,175,55,0.3)]'
+          }`}
         >
           {unit.value}
         </span>
       </div>
       <span
-        className="mt-2.5 text-xs font-semibold tracking-[0.28em] text-[#e6c667]/95 sm:mt-3 sm:text-sm"
+        className={`mt-2.5 text-xs font-semibold tracking-[0.28em] sm:mt-3 sm:text-sm ${
+          hasWarmGlow ? 'text-[#fff1bd]' : 'text-[#e6c667]/95'
+        }`}
         title={unit.fullLabel}
       >
         {unit.label}
@@ -692,11 +777,98 @@ export function HeroSection({
           {isCelebrating ? siteContent.celebrationMessage : siteContent.heroSubtitle}
         </p>
 
-        {/* Split Countdown (H & J | Growing Glowing Orb that Surges Huge at 1 Minute | M & D) */}
+        {/* Split Countdown (H & J | Growing Glowing Orb with 5 Escalating Milestones | M & D) */}
         {!isCelebrating ? (
-          <div className="mb-10 w-full max-w-5xl">
+          <div className="relative mb-10 w-full max-w-5xl" data-testid="countdown-stage" data-milestone={milestone}>
+            {/* Milestone Stage 4 (<= 5 min) & 5 (<= 1 min): Rotating cosmic golden rays behind the clock */}
+            {hasCosmicRays && (
+              <div
+                data-testid="milestone-cosmic-rays"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full sm:h-[640px] sm:w-[640px]"
+                style={{
+                  opacity: hasMinuteCrest ? 0.62 : 0.42,
+                  maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 14%, rgba(0,0,0,0) 68%)',
+                  WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 14%, rgba(0,0,0,0) 68%)',
+                }}
+                aria-hidden="true"
+              >
+                <div
+                  className="animate-cosmic-rays h-full w-full"
+                  style={
+                    {
+                      background:
+                        'repeating-conic-gradient(from 0deg, rgba(247,226,154,0.38) 0deg 7deg, rgba(247,226,154,0) 7deg 22.5deg)',
+                      '--cr-dur': hasMinuteCrest ? '18s' : '28s',
+                    } as CSSProperties
+                  }
+                />
+              </div>
+            )}
+
+            {/* Milestone Stage 3 (<= 10 min): Layered plasma halo + crisp twinkling star flashes */}
+            {hasPlasmaHalo && (
+              <>
+                <div
+                  data-testid="milestone-plasma-halo"
+                  className="pointer-events-none absolute -inset-x-6 -inset-y-10 z-0 rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse at center, rgba(247,226,154,0.28) 0%, rgba(244,114,182,0.14) 38%, rgba(103,232,249,0.08) 56%, rgba(4,7,20,0) 74%)',
+                  }}
+                  aria-hidden="true"
+                />
+                <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+                  {MILESTONE_TWINKLES.map((tw, idx) => (
+                    <div
+                      key={idx}
+                      className="animate-milestone-twinkle absolute"
+                      style={
+                        {
+                          left: tw.left,
+                          top: tw.top,
+                          '--tw-dur': tw.dur,
+                          '--tw-delay': tw.delay,
+                          filter: `drop-shadow(0 0 8px ${tw.color})`,
+                        } as CSSProperties
+                      }
+                    >
+                      <DiamondFlare size={tw.size} color={tw.color} />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* Milestone Stage 2 (<= 30 min): Rising golden stardust particles behind the clock */}
+            {hasRisingEmbers && (
+              <div
+                data-testid="milestone-embers"
+                className="pointer-events-none absolute inset-x-0 -inset-y-6 z-0 overflow-hidden"
+                aria-hidden="true"
+              >
+                {MILESTONE_EMBERS.map((em, idx) => (
+                  <span
+                    key={idx}
+                    className="animate-milestone-ember absolute rounded-full bg-[#fff3be]"
+                    style={
+                      {
+                        left: em.left,
+                        bottom: em.bottom,
+                        width: `${em.size}px`,
+                        height: `${em.size}px`,
+                        boxShadow: '0 0 10px 2px rgba(247,226,154,0.85)',
+                        '--em-dx': em.dx,
+                        '--em-dur': em.dur,
+                        '--em-delay': em.delay,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
             <div
-              className="grid grid-cols-[1fr_76px_1fr] items-center gap-2 sm:grid-cols-[1fr_132px_1fr] sm:gap-5 md:grid-cols-[1fr_168px_1fr] md:gap-7"
+              className="relative z-10 grid grid-cols-[1fr_76px_1fr] items-center gap-2 sm:grid-cols-[1fr_132px_1fr] sm:gap-5 md:grid-cols-[1fr_168px_1fr] md:gap-7"
               role="timer"
               aria-live="off"
               aria-label={`Hitung mundur menuju Tahun Baru: ${countdown.days} hari, ${countdown.hours} jam, ${countdown.minutes} menit, ${countdown.seconds} detik`}
@@ -715,6 +887,16 @@ export function HeroSection({
                 data-orb-final-minute={isFinalMinute ? 'true' : 'false'}
                 aria-hidden="true"
               >
+                {/* Milestone Stage 5 (<= 1 min): Special luxury gold crown/crest motif above the orb */}
+                {hasMinuteCrest && (
+                  <div
+                    data-testid="milestone-minute-crest"
+                    className="animate-crown-float pointer-events-none absolute -top-9 left-1/2 z-30 -translate-x-1/2 sm:-top-11"
+                  >
+                    <Crown className="h-7 w-7 fill-[#f7e29a]/40 text-[#fff6d1] drop-shadow-[0_0_16px_rgba(247,226,154,0.95)] sm:h-9 sm:w-9" />
+                  </div>
+                )}
+
                 <div className="relative flex scale-[0.65] items-center justify-center sm:scale-[0.88] md:scale-100">
                   {/* Smoothly feathered wide ambient radial corona melting into the cosmic sky */}
                   <div
@@ -723,23 +905,23 @@ export function HeroSection({
                       width: `${orbGlowPx}px`,
                       height: `${orbGlowPx}px`,
                       background: `radial-gradient(circle, rgba(255,249,220,${(
-                        0.32 +
+                        (hasWarmGlow ? 0.44 : 0.32) +
                         orbIntensity * 0.56
                       ).toFixed(2)}) 0%, rgba(247,226,154,${(
-                        0.16 +
+                        (stageRank >= 2 ? 0.28 : 0.16) +
                         orbIntensity * 0.36
                       ).toFixed(2)}) 26%, rgba(244,114,182,${(
-                        isFinalMinute ? 0.12 + finalMinuteProgress * 0.16 : orbIntensity * 0.12
+                        isFinalMinute ? 0.14 + finalMinuteProgress * 0.16 : hasPlasmaHalo ? 0.12 : orbIntensity * 0.12
                       ).toFixed(2)}) 46%, rgba(168,85,247,${(
                         isFinalMinute ? 0.06 + finalMinuteProgress * 0.06 : orbIntensity * 0.05
                       ).toFixed(2)}) 62%, rgba(4,7,20,0) 76%)`,
                     }}
                   />
 
-                  {/* Outer counter-rotating plasma orbital ring (illuminates brightly in final minute) */}
+                  {/* Outer counter-rotating plasma orbital ring (illuminates brightly in 10m+ and final minute) */}
                   <div
                     className={`pointer-events-none absolute rounded-full border transition-all duration-700 ${
-                      isFinalMinute
+                      isFinalMinute || hasPlasmaHalo
                         ? 'animate-orb-spin-slow border-dashed border-[#f7e29a]/85'
                         : 'border-[#f7e29a]/40'
                     }`}
@@ -876,7 +1058,7 @@ export function HeroSection({
                 <Sparkles className="h-3.5 w-3.5 text-[#f7e29a]" aria-hidden="true" />
                 <span>
                   {phase === 'finale'
-                    ? 'Puncak Ledakan Tahun Baru 2027'
+                    ? `Puncak Ledakan Tahun Baru ${celebrationYear}`
                     : 'Pratinjau Ucapan (30 Detik / Pesan)'}
                 </span>
               </span>
@@ -979,7 +1161,7 @@ export function HeroSection({
                 <p className="font-display text-xl font-semibold tracking-[0.12em] text-[#fff2c2] sm:text-2xl">
                   {phase === 'finale'
                     ? 'BOOM! Pesta Kembang Api Sedang Berlangsung!'
-                    : 'Selamat Memasuki Lembaran Baru 2027'}
+                    : `Selamat Memasuki Lembaran Baru ${celebrationYear}`}
                 </p>
                 <p className="mt-3 text-sm leading-relaxed text-slate-200/90 sm:text-base">
                   Waktu hitung mundur telah berakhir sehingga pengiriman pesan resmi ditutup. Belum ada ucapan yang masuk sebelum waktu habis.

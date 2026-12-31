@@ -5,12 +5,16 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import {
+  DEFAULT_CELEBRATION_YEAR,
   DEFAULT_MUSIC_CONFIG,
   DEFAULT_SITE_CONTENT,
   DEFAULT_TARGET_MS,
   FINALE_DURATION_MS,
+  applyYearToSiteContent,
+  buildNewYearTargetMs,
   determinePhase,
   upsertWishIdempotent,
+  validateCelebrationYear,
   validateMusicConfig,
   validateSiteContent,
   validateWishInput,
@@ -36,6 +40,7 @@ const DATA_DIR = isVercel ? '/tmp/gema-tahun-baru-2027' : path.resolve(process.c
 const STATE_FILE = path.resolve(DATA_DIR, 'state.json');
 
 interface PersistedState {
+  celebrationYear: number;
   targetTimeMs: number;
   finaleStartedAtMs: number | null;
   triggerId: number;
@@ -51,10 +56,12 @@ function loadState(): PersistedState {
     if (fs.existsSync(STATE_FILE)) {
       const raw = fs.readFileSync(STATE_FILE, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
+      const yearCheck = validateCelebrationYear(parsed.celebrationYear);
+      const celebrationYear = yearCheck.ok ? yearCheck.year : DEFAULT_CELEBRATION_YEAR;
       const targetTimeMs =
         typeof parsed.targetTimeMs === 'number' && Number.isFinite(parsed.targetTimeMs)
           ? parsed.targetTimeMs
-          : DEFAULT_TARGET_MS;
+          : buildNewYearTargetMs(celebrationYear, '+07:00');
       const finaleStartedAtMs =
         typeof parsed.finaleStartedAtMs === 'number' && Number.isFinite(parsed.finaleStartedAtMs)
           ? parsed.finaleStartedAtMs
@@ -77,17 +84,26 @@ function loadState(): PersistedState {
       const contentCheck = validateSiteContent(parsed.siteContent);
       const siteContent = contentCheck.ok && contentCheck.content
         ? contentCheck.content
-        : { ...DEFAULT_SITE_CONTENT };
+        : applyYearToSiteContent(DEFAULT_SITE_CONTENT, celebrationYear);
       const musicCheck = validateMusicConfig(parsed.musicConfig);
       const musicConfig = musicCheck.ok && musicCheck.config
         ? musicCheck.config
         : { ...DEFAULT_MUSIC_CONFIG };
-      return { targetTimeMs, finaleStartedAtMs, triggerId, wishes, siteContent, musicConfig };
+      return {
+        celebrationYear,
+        targetTimeMs,
+        finaleStartedAtMs,
+        triggerId,
+        wishes,
+        siteContent,
+        musicConfig,
+      };
     }
   } catch (err) {
     console.error('Failed to read persisted state, falling back to defaults:', err);
   }
   return {
+    celebrationYear: DEFAULT_CELEBRATION_YEAR,
     targetTimeMs: DEFAULT_TARGET_MS,
     finaleStartedAtMs: null,
     triggerId: 0,
@@ -120,6 +136,7 @@ function getSnapshot(): ServerStateSnapshot {
   return {
     serverNow: now,
     visitorCount: sseClients.size,
+    celebrationYear: state.celebrationYear,
     targetTimeMs: state.targetTimeMs,
     finaleStartedAtMs: state.finaleStartedAtMs,
     finaleDurationMs: FINALE_DURATION_MS,
@@ -524,10 +541,54 @@ export function createApiApp(): express.Express {
     res.json(getSnapshot());
   });
 
-  // Admin: reset back to default New Year 2027 countdown
+  // Admin: update celebration year globally (updates all year text + shifts target to Jan 1 of chosen year)
+  app.post('/api/admin/year', requireAdmin, (req: Request, res: Response) => {
+    const yearCheck = validateCelebrationYear(req.body?.year);
+    if (!yearCheck.ok) {
+      res.status(400).json({ error: yearCheck.error });
+      return;
+    }
+
+    const offset =
+      typeof req.body?.offset === 'string' &&
+      (req.body.offset === 'Z' || /^[+-]\d{2}:\d{2}$/.test(req.body.offset))
+        ? req.body.offset
+        : '+07:00';
+
+    const nextYear = yearCheck.year;
+    const nextTargetMs = buildNewYearTargetMs(nextYear, offset);
+    const updatedContent = applyYearToSiteContent(state.siteContent, nextYear);
+    const contentCheck = validateSiteContent(updatedContent);
+
+    const now = Date.now();
+    state.celebrationYear = nextYear;
+    state.targetTimeMs = nextTargetMs;
+    if (contentCheck.ok && contentCheck.content) {
+      state.siteContent = contentCheck.content;
+    } else {
+      state.siteContent = applyYearToSiteContent(DEFAULT_SITE_CONTENT, nextYear);
+    }
+
+    if (nextTargetMs > now) {
+      state.finaleStartedAtMs = null;
+    } else {
+      state.finaleStartedAtMs = nextTargetMs;
+      state.triggerId += 1;
+    }
+
+    lastBroadcastPhase = determinePhase(now, state.targetTimeMs, state.finaleStartedAtMs, FINALE_DURATION_MS);
+    persistState();
+
+    const snapshot = getSnapshot();
+    broadcastEvent('year:updated', snapshot);
+    broadcastEvent('state:updated', snapshot);
+    res.json(snapshot);
+  });
+
+  // Admin: reset back to Jan 1 of the active celebration year
   app.post('/api/admin/reset', requireAdmin, (_req: Request, res: Response) => {
     const now = Date.now();
-    state.targetTimeMs = DEFAULT_TARGET_MS;
+    state.targetTimeMs = buildNewYearTargetMs(state.celebrationYear, '+07:00');
     state.finaleStartedAtMs = null;
     lastBroadcastPhase = determinePhase(now, state.targetTimeMs, null, FINALE_DURATION_MS);
     persistState();
@@ -614,9 +675,9 @@ export function createApiApp(): express.Express {
     res.json(state.siteContent);
   });
 
-  // Admin: reset customizable text back to defaults
+  // Admin: reset customizable text back to defaults for active celebration year
   app.post('/api/admin/content/reset', requireAdmin, (_req: Request, res: Response) => {
-    state.siteContent = { ...DEFAULT_SITE_CONTENT };
+    state.siteContent = applyYearToSiteContent(DEFAULT_SITE_CONTENT, state.celebrationYear);
     persistState();
     broadcastEvent('content:updated', state.siteContent);
     res.json(state.siteContent);
